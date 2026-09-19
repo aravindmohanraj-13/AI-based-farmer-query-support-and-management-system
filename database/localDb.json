@@ -1,0 +1,457 @@
+{
+  "users": [
+    {
+      "id": "9b4xoei",
+      "_id": "9b4xoei",
+      "createdAt": "2026-08-13T09:47:36.087Z",
+      "updatedAt": "2026-08-13T09:47:36.088Z",
+      "fullName": "Hari Prasad",
+      "username": "hari_prasad",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.mPwJTdOPKw035.AH23npenWKhK0IBLu",
+      "district": "Kottayam",
+      "language": "ml",
+      "phone": "9876543210",
+      "email": "hari.prasad@example.com",
+      "role": "farmer",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "saxb0o6",
+      "_id": "saxb0o6",
+      "createdAt": "2026-08-13T09:47:36.090Z",
+      "updatedAt": "2026-08-13T09:47:36.090Z",
+      "fullName": "Dr. Mathew Thomas",
+      "username": "mathew_thomas",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.mPwJTdOPKw035.AH23npenWKhK0IBLu",
+      "district": "Kottayam",
+      "language": "en",
+      "phone": "8765432109",
+      "email": "mathew.thomas@example.com",
+      "role": "expert",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "sb3xpns",
+      "_id": "sb3xpns",
+      "createdAt": "2026-08-13T09:47:36.091Z",
+      "updatedAt": "2026-08-13T09:47:36.091Z",
+      "fullName": "Admin Manager",
+      "username": "admin",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.cl/0uAFaUgmnGll450kOYqRpE9GrpSi",
+      "district": "Ernakulam",
+      "language": "en",
+      "phone": "7654321098",
+      "email": "admin@agrisaarthi.org",
+      "role": "admin",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "ggpiaeb",
+      "_id": "ggpiaeb",
+      "createdAt": "2026-08-13T09:47:36.094Z",
+      "updatedAt": "2026-08-13T09:47:36.094Z",
+      "fullName": "Prof. Anjali Menon",
+      "username": "anjali_menon",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.mPwJTdOPKw035.AH23npenWKhK0IBLu",
+      "district": "Palakkad",
+      "language": "en",
+      "phone": "8765432108",
+      "email": "anjali.menon@example.com",
+      "role": "expert",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "5aq2wsr",
+      "_id": "5aq2wsr",
+      "createdAt": "2026-08-13T09:47:36.096Z",
+      "updatedAt": "2026-08-13T09:47:36.096Z",
+      "fullName": "Dr. Suresh Kumar",
+      "username": "suresh_kumar",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.mPwJTdOPKw035.AH23npenWKhK0IBLu",
+      "district": "Thrissur",
+      "language": "en",
+      "phone": "8765432107",
+      "email": "suresh.kumar@example.com",
+      "role": "expert",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "z603qmn",
+      "_id": "z603qmn",
+      "createdAt": "2026-08-13T09:47:36.099Z",
+      "updatedAt": "2026-08-13T09:47:36.099Z",
+      "fullName": "Dr. Radhika Nair",
+      "username": "radhika_nair",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.mPwJTdOPKw035.AH23npenWKhK0IBLu",
+      "district": "Wayanad",
+      "language": "en",
+      "phone": "8765432106",
+      "email": "radhika.nair@example.com",
+      "role": "expert",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "88k8iz0",
+      "_id": "88k8iz0",
+      "createdAt": "2026-08-13T09:47:36.102Z",
+      "updatedAt": "2026-08-13T09:47:36.102Z",
+      "fullName": "Officer Rajesh V",
+      "username": "rajesh_v",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.mPwJTdOPKw035.AH23npenWKhK0IBLu",
+      "district": "Ernakulam",
+      "language": "en",
+      "phone": "8765432105",
+      "email": "rajesh.v@example.com",
+      "role": "expert",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "gx3v04z",
+      "_id": "gx3v04z",
+      "createdAt": "2026-08-13T09:47:36.106Z",
+      "updatedAt": "2026-08-13T09:47:36.106Z",
+      "fullName": "Dr. Meera Krishnan",
+      "username": "meera_krishnan",
+      "password": "$2a$10$NKXCuz382s5b162hnVduF.mPwJTdOPKw035.AH23npenWKhK0IBLu",
+      "district": "Palakkad",
+      "language": "en",
+      "phone": "8765432104",
+      "email": "meera.krishnan@example.com",
+      "role": "expert",
+      "status": "active",
+      "profileImage": "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=150&q=80"
+    },
+    {
+      "id": "jp840w4",
+      "_id": "jp840w4",
+      "createdAt": "2026-08-13T22:22:47.995Z",
+      "updatedAt": "2026-08-13T22:22:48.113Z",
+      "fullName": "Test Recovery Farmer",
+      "username": "farmer_recovery_user",
+      "password": "$2a$10$deGDqHjieF4HP8Z31tnYD.Hpjd51c8l7e7QlkAakVVCnJfTAiq5LG",
+      "phone": "+918072368750",
+      "email": "farmer.recovery@example.com",
+      "district": "Palakkad",
+      "role": "farmer",
+      "status": "active"
+    }
+  ],
+  "queries": [],
+  "experts": [
+    {
+      "id": "6vrpt6i",
+      "_id": "6vrpt6i",
+      "createdAt": "2026-08-13T09:47:36.092Z",
+      "updatedAt": "2026-08-13T09:47:36.092Z",
+      "userId": "saxb0o6",
+      "expertId": "EXP-20001",
+      "specialization": "Plant Disease",
+      "district": "Kottayam",
+      "experience": "12 years",
+      "availability": true,
+      "assignedQueries": 0,
+      "resolvedQueries": 14,
+      "crops": "Banana, Coconut, Rubber"
+    },
+    {
+      "id": "t3b2sda",
+      "_id": "t3b2sda",
+      "createdAt": "2026-08-13T09:47:36.095Z",
+      "updatedAt": "2026-08-13T09:47:36.095Z",
+      "userId": "ggpiaeb",
+      "expertId": "EXP-20002",
+      "specialization": "Pest Control",
+      "district": "Palakkad",
+      "experience": "8 years",
+      "availability": true,
+      "assignedQueries": 0,
+      "resolvedQueries": 9,
+      "crops": "Chilli, Tomato, Paddy"
+    },
+    {
+      "id": "6ta5wo1",
+      "_id": "6ta5wo1",
+      "createdAt": "2026-08-13T09:47:36.098Z",
+      "updatedAt": "2026-08-13T09:47:36.098Z",
+      "userId": "5aq2wsr",
+      "expertId": "EXP-20003",
+      "specialization": "Soil & Nutrient Management",
+      "district": "Thrissur",
+      "experience": "15 years",
+      "availability": true,
+      "assignedQueries": 0,
+      "resolvedQueries": 21,
+      "crops": "Paddy, Banana, Vegetables"
+    },
+    {
+      "id": "x547u86",
+      "_id": "x547u86",
+      "createdAt": "2026-08-13T09:47:36.101Z",
+      "updatedAt": "2026-08-13T09:47:36.101Z",
+      "userId": "z603qmn",
+      "expertId": "EXP-20004",
+      "specialization": "Irrigation & Water Management",
+      "district": "Wayanad",
+      "experience": "10 years",
+      "availability": true,
+      "assignedQueries": 0,
+      "resolvedQueries": 11,
+      "crops": "Pepper, Cardamom, Coffee"
+    },
+    {
+      "id": "11wvsbb",
+      "_id": "11wvsbb",
+      "createdAt": "2026-08-13T09:47:36.103Z",
+      "updatedAt": "2026-08-13T09:47:36.103Z",
+      "userId": "88k8iz0",
+      "expertId": "EXP-20005",
+      "specialization": "Government Schemes",
+      "district": "Ernakulam",
+      "experience": "7 years",
+      "availability": true,
+      "assignedQueries": 0,
+      "resolvedQueries": 18,
+      "crops": "All Crops"
+    },
+    {
+      "id": "xjm5x47",
+      "_id": "xjm5x47",
+      "createdAt": "2026-08-13T09:47:36.108Z",
+      "updatedAt": "2026-08-13T09:47:36.108Z",
+      "userId": "gx3v04z",
+      "expertId": "EXP-20006",
+      "specialization": "Plant Disease",
+      "district": "Palakkad",
+      "experience": "11 years",
+      "availability": true,
+      "assignedQueries": 0,
+      "resolvedQueries": 16,
+      "crops": "Paddy, Rice"
+    }
+  ],
+  "farmers": [
+    {
+      "id": "c1h6dmm",
+      "_id": "c1h6dmm",
+      "createdAt": "2026-08-13T09:47:36.110Z",
+      "updatedAt": "2026-08-13T09:47:36.110Z",
+      "userId": "9b4xoei",
+      "farmerId": "FMR-10001",
+      "district": "Kottayam",
+      "state": "Kerala",
+      "village": "Kumarakom",
+      "farmSize": "2.5",
+      "primaryCrop": "Banana",
+      "mailingAddress": "Green Valley Villa, Kumarakom, Kottayam, Kerala",
+      "queryHistory": [
+        "query_1"
+      ]
+    }
+  ],
+  "admins": [
+    {
+      "id": "m32vf50",
+      "_id": "m32vf50",
+      "createdAt": "2026-08-13T09:47:36.113Z",
+      "updatedAt": "2026-08-13T09:47:36.113Z",
+      "userId": "sb3xpns",
+      "adminId": "ADM-30001",
+      "department": "System Administration"
+    }
+  ],
+  "knowledgebase": [
+    {
+      "id": "7xegyux",
+      "_id": "7xegyux",
+      "createdAt": "2026-08-13T09:47:36.115Z",
+      "updatedAt": "2026-08-13T09:47:36.115Z",
+      "crop": "Coconut",
+      "problem": "Bud Rot Disease",
+      "solution": "Cut and remove infected crown tissues. Apply 1% Bordeaux mixture on the crown, or apply Bordeaux paste on the cut portion to prevent entry of water and pathogens.",
+      "prevention": "Ensure proper aeration. Spray Bordeaux mixture (1%) on surrounding healthy trees as a preventive measure during the onset of monsoon.",
+      "district": "Kottayam",
+      "season": "Monsoon",
+      "category": "Crop Disease",
+      "images": [
+        "https://images.unsplash.com/photo-1596701062351-dfc799c22394?auto=format&fit=crop&w=400&q=80"
+      ],
+      "references": [
+        "Coconut Development Board Advisory"
+      ]
+    },
+    {
+      "id": "t0bg6y7",
+      "_id": "t0bg6y7",
+      "createdAt": "2026-08-13T09:47:36.117Z",
+      "updatedAt": "2026-08-13T09:47:36.117Z",
+      "crop": "Banana",
+      "problem": "Sigatoka Leaf Spot",
+      "solution": "Cut and burn heavily affected leaves. Spray Propiconazole (0.1%) or Carbendazim (0.1%) mixed with agricultural oil to check disease spread.",
+      "prevention": "Provide optimal plant spacing to allow sunlight penetration and wind flow. Keep fields weed-free.",
+      "district": "Kottayam",
+      "season": "Monsoon",
+      "category": "Crop Disease",
+      "images": [
+        "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=400&q=80"
+      ],
+      "references": [
+        "Kerala Agricultural University (KAU) Package of Practices"
+      ]
+    },
+    {
+      "id": "qll06oj",
+      "_id": "qll06oj",
+      "createdAt": "2026-08-13T09:47:36.119Z",
+      "updatedAt": "2026-08-13T09:47:36.119Z",
+      "crop": "Paddy",
+      "problem": "Rice Blast (Magnaporthe oryzae)",
+      "solution": "Spray Tricyclazole 75 WP @ 2g per liter of water. Avoid excessive nitrogen fertilizer.",
+      "prevention": "Use disease-resistant varieties. Treat seeds with Pseudomonas fluorescens @ 10g/kg before sowing.",
+      "district": "Palakkad",
+      "season": "Autumn",
+      "category": "Crop Disease",
+      "images": [
+        "https://images.unsplash.com/photo-1530595467537-0b5996c41f2d?auto=format&fit=crop&w=400&q=80"
+      ],
+      "references": [
+        "Integrated Pest Management Guidelines"
+      ]
+    }
+  ],
+  "crops": [
+    {
+      "id": "ydy0g10",
+      "_id": "ydy0g10",
+      "createdAt": "2026-08-13T09:47:36.136Z",
+      "updatedAt": "2026-08-13T09:47:36.136Z",
+      "sellerId": "seller_suresh",
+      "sellerName": "Suresh",
+      "cropName": "Rice",
+      "quantity": "500 kg",
+      "price": 28,
+      "unit": "kg",
+      "location": "Palakkad, Kerala",
+      "phone": "9876543210",
+      "whatsapp": "9876543210",
+      "description": "Fresh Kerala rice, high quality.",
+      "image": "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=400&q=80",
+      "buyerInterest": [
+        {
+          "buyerId": "buyer_101",
+          "buyerName": "FreshMart Traders",
+          "buyerPhone": "9988776655",
+          "message": "Looking for 1000kg of rice monthly.",
+          "createdAt": "2026-08-13T09:47:36.135Z"
+        }
+      ]
+    },
+    {
+      "id": "zzpf42a",
+      "_id": "zzpf42a",
+      "createdAt": "2026-08-13T09:47:36.138Z",
+      "updatedAt": "2026-08-13T09:47:36.138Z",
+      "sellerId": "seller_anitha",
+      "sellerName": "Anitha",
+      "cropName": "Banana",
+      "quantity": "300 kg",
+      "price": 35,
+      "unit": "kg",
+      "location": "Thrissur, Kerala",
+      "phone": "9123456780",
+      "whatsapp": "9123456780",
+      "description": "Organic Nendran banana.",
+      "image": "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=400&q=80",
+      "buyerInterest": [
+        {
+          "buyerId": "buyer_102",
+          "buyerName": "GreenVeg Suppliers",
+          "buyerPhone": "8877665544",
+          "message": "Need fresh bananas daily supply.",
+          "createdAt": "2026-08-13T09:47:36.137Z"
+        }
+      ]
+    },
+    {
+      "id": "oh4dou0",
+      "_id": "oh4dou0",
+      "createdAt": "2026-08-13T09:47:36.140Z",
+      "updatedAt": "2026-08-13T09:47:36.140Z",
+      "sellerId": "seller_rajeev",
+      "sellerName": "Rajeev",
+      "cropName": "Coconut",
+      "quantity": "1000 pcs",
+      "price": 30,
+      "unit": "pc",
+      "location": "Kozhikode, Kerala",
+      "phone": "9012345678",
+      "whatsapp": "9012345678",
+      "description": "Fresh farm coconuts available.",
+      "image": "https://images.unsplash.com/photo-1596701062351-dfc799c22394?auto=format&fit=crop&w=400&q=80",
+      "buyerInterest": [
+        {
+          "buyerId": "buyer_103",
+          "buyerName": "AgroBulk Buyers",
+          "buyerPhone": "7766554433",
+          "message": "Bulk coconut purchase for export.",
+          "createdAt": "2026-08-13T09:47:36.139Z"
+        }
+      ]
+    }
+  ],
+  "expert_cases": [],
+  "expert_responses": [],
+  "otp_verifications": [
+    {
+      "id": "v_ea3f96d7afb5789cc7563e50a555ac87",
+      "_id": "sau7v5s",
+      "createdAt": "2026-08-13T22:22:43.246Z",
+      "updatedAt": "2026-08-13T22:22:43.246Z",
+      "user_id": null,
+      "email": null,
+      "phone": "+919876543211",
+      "otp_hash": "6d500612dda4ed4edf33145d369133d801e487fd9811d9534c35867537ec9d84",
+      "purpose": "REGISTRATION",
+      "status": "PENDING",
+      "email_sent": 0,
+      "sms_sent": 1,
+      "email_verified": 0,
+      "phone_verified": 0,
+      "attempt_count": 0,
+      "resend_count": 0,
+      "expires_at": "2026-08-13T22:27:43.245Z"
+    },
+    {
+      "id": "v_beb90f7c7241d1adf515d573b52658d1",
+      "_id": "87pobk6",
+      "createdAt": "2026-08-13T22:22:48.001Z",
+      "updatedAt": "2026-08-13T22:22:48.008Z",
+      "user_id": "jp840w4",
+      "email": null,
+      "phone": "+918072368750",
+      "otp_hash": "2626e6eb64517b451cd6bd4928f9125128bf37e1de41ce3bbf6bc9dfbf4538af",
+      "purpose": "PASSWORD_RESET",
+      "status": "EXPIRED",
+      "email_sent": 0,
+      "sms_sent": 1,
+      "email_verified": 0,
+      "phone_verified": 1,
+      "attempt_count": 1,
+      "resend_count": 0,
+      "expires_at": "2026-08-13T22:27:48.000Z",
+      "verified_at": "2026-08-13T22:22:48.005Z"
+    }
+  ],
+  "reminders": [],
+  "forum_posts": [],
+  "forum_replies": [],
+  "government_schemes": [],
+  "scheme_applications": [],
+  "farm_records": []
+}

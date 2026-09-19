@@ -1,0 +1,359 @@
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { I18nProvider } from './contexts/I18nContext';
+
+// Pages
+import LandingPage from './pages/LandingPage';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import History from './pages/History';
+import Reminders from './pages/Reminders';
+import MarketPrices from './pages/MarketPrices';
+import GovernmentSchemes from './pages/GovernmentSchemes';
+import Profile from './pages/Profile';
+import Settings from './pages/Settings';
+import WeatherUpdates from './pages/WeatherUpdates';
+import HelpSupport from './pages/HelpSupport';
+import AdminDashboard from './pages/AdminDashboard';
+import ExpertDashboard from './pages/ExpertDashboard';
+import AskQuery from './pages/AskQuery';
+import Marketplace from './pages/Marketplace';
+import FarmerDashboard from './pages/FarmerDashboard';
+import Onboarding from './pages/Onboarding';
+import FarmerChat from './pages/FarmerChat';
+import FarmerNotifications from './pages/FarmerNotifications';
+
+// Layout wrappers
+import Navbar from './components/Navbar';
+import Sidebar from './components/Sidebar';
+import { ThemeProvider } from './contexts/ThemeContext';
+
+// Route protection guard
+function ProtectedRoute({ children, allowedRoles }) {
+  const { user, token, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
+        <div className="w-12 h-12 rounded-full border-4 border-slate-200 border-t-green-600 animate-spin"></div>
+      </div>
+    );
+  }
+
+  if (!user || !token) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const isProfileDone = user.onboardingCompleted || user.profile_completed || user.isProfileCompleted;
+
+  if (user.role === 'farmer' && !isProfileDone && window.location.pathname !== '/onboarding') {
+    return <Navigate to="/onboarding" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to="/app" replace />;
+  }
+
+  return children;
+}
+
+// Redirector to appropriate dashboard based on user role
+function AppDashboardRedirect() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
+        <div className="w-12 h-12 rounded-full border-4 border-slate-200 border-t-green-600 animate-spin"></div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const isProfileDone = user.onboardingCompleted || user.profile_completed || user.isProfileCompleted;
+
+  if (user.role === 'admin') return <Navigate to="/admin" replace />;
+  if (user.role === 'expert') return <Navigate to="/expert" replace />;
+  if (user.role === 'farmer' && !isProfileDone) return <Navigate to="/onboarding" replace />;
+  return <Navigate to="/farmer" replace />;
+}
+
+// Inner App with routing layout
+function AppRoutes() {
+  const renderDashboardLayout = (Component) => (
+    <div className="min-h-screen flex flex-col h-screen overflow-hidden">
+      <Navbar />
+      <div className="flex-1 flex flex-row overflow-hidden">
+        <Sidebar />
+        <main className="flex-1 p-6 md:p-8 overflow-y-auto bg-slate-50">
+          <Component />
+        </main>
+      </div>
+    </div>
+  );
+
+  return (
+    <Routes>
+      {/* Public Pages */}
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+
+      {/* Redirector */}
+      <Route path="/app" element={<AppDashboardRedirect />} />
+
+      <Route
+        path="/onboarding"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            <Onboarding />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Protected Dashboards */}
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            {renderDashboardLayout(AdminDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/farmers"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            {renderDashboardLayout(AdminDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/experts"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            {renderDashboardLayout(AdminDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/queries"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            {renderDashboardLayout(AdminDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/feedbacks"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            {renderDashboardLayout(AdminDashboard)}
+          </ProtectedRoute>
+        }
+      />
+
+
+
+      <Route
+        path="/expert"
+        element={
+          <ProtectedRoute allowedRoles={['expert']}>
+            {renderDashboardLayout(ExpertDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/expert/queries"
+        element={
+          <ProtectedRoute allowedRoles={['expert']}>
+            {renderDashboardLayout(ExpertDashboard)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/expert/disease"
+        element={
+          <ProtectedRoute allowedRoles={['expert']}>
+            {renderDashboardLayout(ExpertDashboard)}
+          </ProtectedRoute>
+        }
+      />
+
+
+      <Route
+        path="/expert/chat"
+        element={
+          <ProtectedRoute allowedRoles={['expert']}>
+            {renderDashboardLayout(ExpertDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/expert/analytics"
+        element={
+          <ProtectedRoute allowedRoles={['expert']}>
+            {renderDashboardLayout(ExpertDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/expert/notifications"
+        element={
+          <ProtectedRoute allowedRoles={['expert']}>
+            {renderDashboardLayout(ExpertDashboard)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/farmer"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(FarmerDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/farmer/chat"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(FarmerChat)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/advisory"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(AskQuery)}
+          </ProtectedRoute>
+        }
+      />
+
+
+
+      <Route
+        path="/schemes"
+        element={
+          <ProtectedRoute>
+            {renderDashboardLayout(GovernmentSchemes)}
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Protected Action Pages */}
+      <Route
+        path="/history"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(History)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/reminders"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(Reminders)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/farmer/notifications"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(FarmerNotifications)}
+          </ProtectedRoute>
+        }
+      />
+
+
+
+      <Route
+        path="/prices"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(MarketPrices)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/marketplace"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(Marketplace)}
+          </ProtectedRoute>
+        }
+      />
+
+
+
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            {renderDashboardLayout(Profile)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/weather"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(WeatherUpdates)}
+          </ProtectedRoute>
+        }
+      />
+
+
+
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute>
+            {renderDashboardLayout(Settings)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/help-support"
+        element={
+          <ProtectedRoute>
+            {renderDashboardLayout(HelpSupport)}
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Redirects */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <Router>
+      <ThemeProvider>
+        <I18nProvider>
+          <AuthProvider>
+            <AppRoutes />
+          </AuthProvider>
+        </I18nProvider>
+      </ThemeProvider>
+    </Router>
+  );
+}

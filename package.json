@@ -1,0 +1,20 @@
+{
+  "name": "agrisaarthi-root",
+  "version": "1.0.0",
+  "description": "AgriSaarthi AI Farmer Advisory Platform Root Controller",
+  "scripts": {
+    "start:server": "npm run dev --prefix backend/server",
+    "start:client": "npm run dev --prefix frontend",
+    "start:ai": "backend\\ai\\venv\\Scripts\\python.exe backend\\ai\\main.py",
+    "start:auth": "cd backend\\auth-service && set \"JAVA_HOME=C:\\Users\\ADMIN\\.vscode\\extensions\\redhat.java-1.55.0-win32-x64\\jre\\21.0.11-win32-x86_64\" && ..\\..\\maven\\apache-maven-3.9.6\\bin\\mvn.cmd spring-boot:run",
+    "start:farmer": "cd backend\\farmer-service && set \"JAVA_HOME=C:\\Users\\ADMIN\\.vscode\\extensions\\redhat.java-1.55.0-win32-x64\\jre\\21.0.11-win32-x86_64\" && ..\\..\\maven\\apache-maven-3.9.6\\bin\\mvn.cmd spring-boot:run",
+    "dev": "npm start",
+    "start": "concurrently \"npm run start:server\" \"npm run start:client\" \"npm run start:ai\" \"npm run start:auth\" \"npm run start:farmer\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "dependencies": {
+    "oracledb": "^7.0.1"
+  }
+}

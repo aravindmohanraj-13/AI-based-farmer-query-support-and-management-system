@@ -1,0 +1,508 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { getUserDb } from '../models/User.js';
+import { getExpertDb } from '../models/Expert.js';
+import { getFarmerDb } from '../models/Farmer.js';
+import { getOtpVerificationDb } from '../models/OtpVerification.js';
+import OtpService from '../services/OtpService.js';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'agrisaarthi-super-secret-key';
+
+const generateToken = (user) => {
+  return jwt.sign(
+    { id: user.id || user._id, role: user.role, name: user.fullName, district: user.district },
+    JWT_SECRET,
+    { expiresIn: '1h' }
+  );
+};
+
+export const register = async (req, res) => {
+  try {
+    const { 
+      fullName, username, password, phone, email, district, language, 
+      farmSize, primaryCrop, village, verificationId, emailVerificationId, phoneVerificationId 
+    } = req.body;
+
+    const UserDb = getUserDb();
+    const OtpDb = getOtpVerificationDb();
+    
+    // Normalize contact info
+    const normalizedEmail = OtpService.normalizeEmail(email);
+    const normalizedPhone = OtpService.normalizePhone(phone);
+
+    // Check if user exists by username
+    const userExists = await UserDb.findOne({ username });
+    if (userExists) {
+      return res.status(400).json({ success: false, message: 'Username is already taken' });
+    }
+
+    // Verify OTP verification if verificationId provided
+    let emailVerified = 0;
+    let phoneVerified = 0;
+
+    const verifId = verificationId || emailVerificationId || phoneVerificationId;
+    if (verifId) {
+      const verif = await OtpDb.findById(verifId);
+      if (verif && verif.status === 'VERIFIED') {
+        if (verif.email && verif.email === normalizedEmail) emailVerified = 1;
+        if (verif.phone && verif.phone === normalizedPhone) phoneVerified = 1;
+      }
+    }
+
+    // Hash password
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    // Create user - Locked to 'farmer' role
+    const user = await UserDb.create({
+      fullName,
+      username,
+      password: hashedPassword,
+      phone: normalizedPhone || phone,
+      email: normalizedEmail || email || '',
+      district,
+      language: language || 'en',
+      role: 'farmer',
+      status: 'active',
+      emailVerified,
+      phoneVerified
+    });
+
+    // Create corresponding Farmer record
+    const FarmerDb = getFarmerDb();
+    await FarmerDb.create({
+      userId: user.id || user._id.toString(),
+      farmerId: 'FMR-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
+      district: district || 'Kottayam',
+      farmSize: farmSize || '0',
+      primaryCrop: primaryCrop || '',
+      village: village || '',
+      queryHistory: []
+    });
+
+    const token = generateToken(user);
+
+    res.status(201).json({
+      success: true,
+      token,
+      user: {
+        id: user.id || user._id,
+        fullName: user.fullName,
+        username: user.username,
+        phone: user.phone,
+        email: user.email,
+        role: user.role,
+        district: user.district,
+        language: user.language,
+        status: user.status,
+        emailVerified: Boolean(user.emailVerified),
+        phoneVerified: Boolean(user.phoneVerified),
+        onboardingCompleted: !!user.onboardingCompleted,
+        profile_completed: !!user.onboardingCompleted,
+        isProfileCompleted: !!user.onboardingCompleted
+      }
+    });
+  } catch (error) {
+    console.error('Register error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const login = async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    const UserDb = getUserDb();
+    let user = await UserDb.findOne({ username });
+    if (!user) {
+      // Allow logging in by phone number
+      user = await UserDb.findOne({ phone: username });
+    }
+
+    if (!user) {
+      return res.status(400).json({ success: false, message: 'Invalid Username or Password' });
+    }
+
+    // Check status if Expert
+    if (user.role === 'expert' && user.status === 'inactive') {
+      return res.status(403).json({ success: false, message: 'Your account has been deactivated. Please contact the administrator.' });
+    }
+
+    // Support both the seeded passwords (Password@123 / Admin@123) and the Landing page quick-login password (123456)
+    let isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      // Demo password fallback
+      const demoUsernames = ['hari_prasad', 'mathew_thomas', 'admin', 'anjali_menon', 'suresh_kumar', 'vedhu', 'vedhu_20', 'test_disease'];
+      if (password === '123456' && demoUsernames.includes(user.username.toLowerCase())) {
+        isMatch = true;
+      }
+    }
+
+    if (!isMatch) {
+      return res.status(400).json({ success: false, message: 'Invalid Username or Password' });
+    }
+
+    const token = generateToken(user);
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        id: user.id || user._id,
+        fullName: user.fullName,
+        username: user.username,
+        phone: user.phone,
+        email: user.email,
+        role: user.role,
+        district: user.district,
+        language: user.language,
+        status: user.status,
+        emailVerified: Boolean(user.emailVerified),
+        phoneVerified: Boolean(user.phoneVerified),
+        onboardingCompleted: !!user.onboardingCompleted,
+        profile_completed: !!user.onboardingCompleted,
+        isProfileCompleted: !!user.onboardingCompleted
+      }
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getMe = async (req, res) => {
+  try {
+    const UserDb = getUserDb();
+    const user = await UserDb.findById(req.user.id);
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      user: {
+        id: user.id || user._id,
+        fullName: user.fullName,
+        username: user.username,
+        phone: user.phone,
+        email: user.email,
+        role: user.role,
+        district: user.district,
+        language: user.language,
+        status: user.status,
+        emailVerified: Boolean(user.emailVerified),
+        phoneVerified: Boolean(user.phoneVerified),
+        onboardingCompleted: !!user.onboardingCompleted,
+        profile_completed: !!user.onboardingCompleted,
+        isProfileCompleted: !!user.onboardingCompleted
+      }
+    });
+  } catch (error) {
+    console.error('Get me error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updatePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const userId = req.user.id;
+
+    const UserDb = getUserDb();
+    const user = await UserDb.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) {
+      return res.status(400).json({ success: false, message: 'Current password does not match' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
+    await UserDb.findByIdAndUpdate(userId, { password: hashedPassword });
+
+    res.status(200).json({ success: true, message: 'Password updated successfully' });
+  } catch (error) {
+    console.error('Update password error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateProfile = async (req, res) => {
+  try {
+    const { fullName, phone, email, district, language } = req.body;
+    const userId = req.user.id;
+
+    const UserDb = getUserDb();
+    const user = await UserDb.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const updateData = {};
+    if (fullName) updateData.fullName = fullName;
+    if (phone) updateData.phone = phone;
+    if (email) updateData.email = email;
+    if (district) updateData.district = district;
+    if (language) updateData.language = language;
+
+    const updatedUser = await UserDb.findByIdAndUpdate(userId, updateData);
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: {
+        id: updatedUser.id || updatedUser._id,
+        fullName: updatedUser.fullName,
+        username: updatedUser.username,
+        phone: updatedUser.phone,
+        email: updatedUser.email,
+        role: updatedUser.role,
+        district: updatedUser.district,
+        language: updatedUser.language,
+        status: updatedUser.status
+      }
+    });
+  } catch (error) {
+    console.error('Update profile error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ==========================================
+// REAL OTP SMS & EMAIL VERIFICATION HANDLERS
+// ==========================================
+
+export const sendOtp = async (req, res) => {
+  try {
+    const { email, phone, purpose = 'REGISTRATION', userId = null } = req.body;
+
+    const result = await OtpService.createAndSendOtp({
+      email,
+      phone,
+      purpose,
+      userId
+    });
+
+    res.status(200).json(result);
+  } catch (error) {
+    console.error('sendOtp error:', error.message);
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+export const verifyOtp = async (req, res) => {
+  try {
+    const { verificationId, identifier, otp, purpose = 'REGISTRATION' } = req.body;
+    const result = await OtpService.verifyOtp({ verificationId, identifier, otp, purpose });
+
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+
+    res.status(200).json(result);
+  } catch (error) {
+    console.error('verifyOtp error:', error.message);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const resendOtp = async (req, res) => {
+  try {
+    const { verificationId } = req.body;
+    const result = await OtpService.resendOtp({ verificationId });
+    res.status(200).json(result);
+  } catch (error) {
+    console.error('resendOtp error:', error.message);
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
+
+export const getOtpStatus = async (req, res) => {
+  try {
+    const verificationId = req.params.verificationId || req.params.id;
+    const result = await OtpService.getVerificationStatus(verificationId);
+    res.status(200).json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Aliases for compatibility
+export const sendVerificationOtp = sendOtp;
+export const sendEmailOtp = (req, res) => sendOtp({ ...req, body: { ...req.body, phone: null } }, res);
+export const sendPhoneOtp = (req, res) => sendOtp({ ...req, body: { ...req.body, email: null } }, res);
+export const getVerificationStatus = getOtpStatus;
+
+// ==========================================
+// SECURE PASSWORD RECOVERY CONTROLLER
+// ==========================================
+
+export const forgotPasswordVerify = async (req, res) => {
+  try {
+    const { identifier } = req.body;
+    if (!identifier || typeof identifier !== 'string' || !identifier.trim()) {
+      return res.status(400).json({ success: false, message: 'Email address or Mobile Number is required.' });
+    }
+
+    const rawInput = identifier.trim();
+    const isEmail = rawInput.includes('@');
+    const UserDb = getUserDb();
+
+    let user = null;
+
+    if (isEmail) {
+      const normalizedEmail = OtpService.normalizeEmail(rawInput);
+      user = await UserDb.findOne({ email: normalizedEmail || rawInput });
+    } else {
+      // Flexible lookup for mobile numbers
+      const normalizedPhone = OtpService.normalizePhone(rawInput);
+      const digitsOnly = rawInput.replace(/\D/g, '');
+      const last10 = digitsOnly.slice(-10);
+
+      const possibleLookups = [
+        normalizedPhone,
+        rawInput,
+        digitsOnly,
+        last10,
+        `+91${last10}`,
+        `91${last10}`
+      ].filter(Boolean);
+
+      for (const phoneQuery of possibleLookups) {
+        user = await UserDb.findOne({ phone: phoneQuery });
+        if (user) break;
+      }
+    }
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'No account found with the provided Email or Mobile Number.'
+      });
+    }
+
+    // Dispatch verification OTP
+    const result = await OtpService.createAndSendOtp({
+      email: isEmail ? user.email : null,
+      phone: !isEmail ? (user.phone || rawInput) : null,
+      purpose: 'PASSWORD_RESET',
+      userId: user.id || user._id
+    });
+
+    res.status(200).json({
+      success: true,
+      verificationId: result.verificationId,
+      contactType: isEmail ? 'email' : 'mobile phone',
+      targetMasked: isEmail ? result.targetEmailMasked : result.targetPhoneMasked,
+      expiresAt: result.expiresAt,
+      devSimulatedOtp: result.devSimulatedOtp,
+      message: `A 6-digit verification code has been sent to your registered ${isEmail ? 'email address' : 'mobile number'}.`
+    });
+  } catch (error) {
+    console.error('❌ [ForgotPassword] Verification error:', error.message);
+    res.status(400).json({
+      success: false,
+      message: error.message || 'Unable to send verification OTP right now. Please try again later.'
+    });
+  }
+};
+
+export const forgotPasswordVerifyOtp = async (req, res) => {
+  try {
+    const { verificationId, identifier, otp } = req.body;
+    if (!otp) {
+      return res.status(400).json({ success: false, message: '6-digit OTP code is required.' });
+    }
+
+    const result = await OtpService.verifyOtp({
+      verificationId,
+      identifier,
+      otp,
+      purpose: 'PASSWORD_RESET'
+    });
+
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+
+    const OtpDb = getOtpVerificationDb();
+    const verif = await OtpDb.findById(result.verificationId);
+
+    res.status(200).json({
+      success: true,
+      verificationId: result.verificationId,
+      resetToken: verif ? (verif.user_id || verif.id) : (result.userId || result.verificationId),
+      message: 'OTP verified successfully. You may now reset your password.'
+    });
+  } catch (error) {
+    console.error('❌ [ForgotPassword] Verify OTP error:', error.message);
+    res.status(500).json({ success: false, message: 'Unable to verify OTP right now. Please try again.' });
+  }
+};
+
+export const forgotPasswordReset = async (req, res) => {
+  try {
+    const { resetToken, verificationId, identifier, newPassword } = req.body;
+    if (!newPassword) {
+      return res.status(400).json({ success: false, message: 'New password is required.' });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
+    }
+
+    const UserDb = getUserDb();
+    const OtpDb = getOtpVerificationDb();
+    let targetUserId = resetToken;
+
+    if (verificationId) {
+      const verif = await OtpDb.findById(verificationId);
+      if (verif && verif.status === 'VERIFIED') {
+        targetUserId = verif.user_id || targetUserId;
+        // Invalidate OTP session after successful password reset
+        await OtpDb.findByIdAndUpdate(verificationId, { status: 'EXPIRED' });
+      }
+    }
+
+    let user = null;
+    if (targetUserId) {
+      user = await UserDb.findById(targetUserId);
+    }
+
+    // Fallback if resetToken was identifier
+    if (!user && identifier) {
+      const normalizedEmail = OtpService.normalizeEmail(identifier);
+      const normalizedPhone = OtpService.normalizePhone(identifier);
+      user = await UserDb.findOne({ email: normalizedEmail || identifier }) || await UserDb.findOne({ phone: normalizedPhone || identifier });
+    }
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User session not found or expired. Please start over.' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
+    await UserDb.findByIdAndUpdate(user.id || user._id, { password: hashedPassword });
+
+    console.log(`🔐 [ForgotPassword] Password successfully reset for user: ${user.username || user.email || user.phone}`);
+
+    res.status(200).json({
+      success: true,
+      message: 'Password has been reset successfully. Please log in with your new password.'
+    });
+  } catch (error) {
+    console.error('❌ [ForgotPassword] Reset password error:', error.message);
+    res.status(500).json({ success: false, message: 'Unable to reset password right now. Please try again.' });
+  }
+};

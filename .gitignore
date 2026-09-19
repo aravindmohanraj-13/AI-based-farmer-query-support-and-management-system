@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+**/node_modules/
+backend/ai/venv/
+backend/ai/__pycache__/
+*.pyc
+
+# Environment Files & Secrets (Never commit secrets)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build outputs
+dist/
+build/
+target/
+*.jar
+*.war
+
+# Large Archives & Binaries
+maven/
+maven.zip
+*.zip
+
+# Database & Runtime Data
+mysql_data/
+uploads/
+
+# Logs & Crash Dumps
+logs/
+*.log
+hs_err_pid*
+replay_pid*
+
+# Scratch & Temporary Testing Scripts
+backend/server/scratch/
+
+# IDE & OS
+.vscode/
+.idea/
+.settings/
+.project
+.DS_Store
+*.suo
+Thumbs.db
