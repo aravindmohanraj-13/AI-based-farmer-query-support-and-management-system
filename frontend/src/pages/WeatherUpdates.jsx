@@ -3,7 +3,6 @@ import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { weatherService } from '../services/weather';
 import { Thermometer, Droplets, CloudRain, Sun, Cloud, AlertTriangle, MapPin, CloudLightning } from 'lucide-react';
-import Translate from '../components/Translate';
 
 export default function WeatherUpdates() {
   const { user } = useAuth();
@@ -59,23 +58,23 @@ export default function WeatherUpdates() {
 
     // Evaluate pathogen risk warning: if humidity > 80%
     const today = generated[0];
-    if (today.humidity > 80) {
+    if (today && today.humidity > 80) {
       setRiskAssessment({
         warning: true,
-        risk: 'Elevated Pathogen Hazard (Fungal / Bud Rot risk)',
-        advice: 'Bordeaux mixture (1%) spraying recommended on coconut leaf bases. Avoid water stagnancy around stem basins.'
+        risk: t('weather.elevatedHazard', 'Elevated Pathogen Hazard (Fungal / Bud Rot risk)'),
+        advice: t('weather.bordeauxAdvice', 'Bordeaux mixture (1%) spraying recommended on coconut leaf bases. Avoid water stagnancy around stem basins.')
       });
     } else {
       setRiskAssessment({
         warning: false,
-        risk: 'Normal Cultivation Safe Zone',
-        advice: 'Atmospheric conditions are stable. Standard irrigation cycle can proceed.'
+        risk: t('weather.safeZone', 'Normal Cultivation Safe Zone'),
+        advice: t('weather.normalAdvice', 'Atmospheric conditions are stable. Standard irrigation cycle can proceed.')
       });
     }
-  }, [district]);
+  }, [district, t]);
 
   const getWeatherIcon = (cond) => {
-    const c = cond.toLowerCase();
+    const c = (cond || '').toLowerCase();
     if (c.includes('heavy') || c.includes('lightning') || c.includes('downpour')) return <CloudLightning className="w-8 h-8 text-cyan-400" />;
     if (c.includes('rain') || c.includes('shower') || c.includes('drizzl')) return <CloudRain className="w-8 h-8 text-teal-400" />;
     if (c.includes('cloud') || c.includes('mist') || c.includes('fog') || c.includes('humid')) return <Cloud className="w-8 h-8 text-slate-400" />;
@@ -88,6 +87,22 @@ export default function WeatherUpdates() {
     return t(`districts.${key}`) || districtName;
   };
 
+  const getTranslatedDay = (dayStr) => {
+    if (dayStr === 'Today') return t('weather.today', 'Today');
+    if (dayStr === 'Tomorrow') return t('weather.tomorrow', 'Tomorrow');
+    return dayStr.replace('Day', t('weather.day', 'Day').replace('{n}', '')).trim();
+  };
+
+  const getTranslatedCondition = (cond) => {
+    if (!cond) return '';
+    const c = cond.toLowerCase();
+    if (c.includes('heavy')) return t('weather.heavyRain', 'Heavy Rain / Monsoon');
+    if (c.includes('light shower')) return t('weather.lightShowers', 'Light Showers');
+    if (c.includes('cloudy')) return t('weather.cloudy', 'Cloudy Spells');
+    if (c.includes('sunny')) return t('weather.sunny', 'Sunny Spells');
+    return cond;
+  };
+
   return (
     <div className="flex flex-col w-full max-w-6xl mx-auto animate-in fade-in duration-500">
       
@@ -95,10 +110,10 @@ export default function WeatherUpdates() {
       <div className="flex flex-col gap-2 pb-6">
         <h1 className="text-[36px] font-bold text-gray-900 tracking-tight flex items-center gap-3">
           <CloudRain className="w-8 h-8 text-green-600" />
-          <span><Translate>Weather Updates & Forecasts</Translate></span>
+          <span>{t('weather.title')}</span>
         </h1>
         <p className="text-gray-500 text-sm">
-          <Translate>Monitor district atmospheric indices and evaluate crop risk multipliers dynamically.</Translate>
+          {t('weather.subtitle')}
         </p>
       </div>
 
@@ -109,7 +124,7 @@ export default function WeatherUpdates() {
         <div className="bg-white rounded-[20px] p-6 border border-gray-200 shadow-sm flex flex-col gap-3">
           <label className="text-[11px] uppercase font-bold tracking-widest text-gray-500 flex items-center gap-2">
             <MapPin className="w-4 h-4 text-green-600" /> 
-            <Translate>Filter District</Translate>
+            {t('weather.filterDistrict')}
           </label>
           <div className="relative max-w-sm w-full">
             <select
@@ -135,7 +150,7 @@ export default function WeatherUpdates() {
             <div className="flex items-center gap-2 pb-5 border-b border-gray-100 mb-5">
               <Cloud className="w-5 h-5 text-gray-400" />
               <h2 className="text-[15px] font-bold text-gray-900 uppercase tracking-widest">
-                <Translate>5-Day Micro-Climate Forecast</Translate>
+                {t('weather.microClimateForecast')}
               </h2>
             </div>
 
@@ -147,7 +162,7 @@ export default function WeatherUpdates() {
                   className="bg-gray-50 border border-gray-100 rounded-2xl p-4 flex flex-col items-center text-center justify-between h-full min-h-[220px]"
                 >
                   <span className="font-bold text-gray-500 text-[11px] uppercase tracking-wider mb-2">
-                    <Translate>{f.day}</Translate>
+                    {getTranslatedDay(f.day)}
                   </span>
                   
                   <div className="my-2">
@@ -157,7 +172,7 @@ export default function WeatherUpdates() {
                   <div className="flex flex-col items-center mt-1 mb-3">
                     <span className="font-bold text-gray-900 text-xl font-mono">{f.temp}°C</span>
                     <span className="text-[11px] text-gray-500 mt-1 font-medium leading-snug break-words line-clamp-2 px-1 min-h-[32px] flex items-center justify-center">
-                      <Translate>{f.condition}</Translate>
+                      {getTranslatedCondition(f.condition)}
                     </span>
                   </div>
                   
@@ -182,26 +197,26 @@ export default function WeatherUpdates() {
             <div className={`flex items-center gap-2 pb-5 border-b mb-5 ${riskAssessment?.warning ? 'border-amber-100' : 'border-gray-100'}`}>
               <AlertTriangle className={`w-5 h-5 ${riskAssessment?.warning ? 'text-amber-500' : 'text-green-600'}`} />
               <h2 className={`text-[15px] font-bold uppercase tracking-widest ${riskAssessment?.warning ? 'text-amber-600' : 'text-green-700'}`}>
-                <Translate>Pathogen Warning Risk</Translate>
+                {t('weather.pathogenWarningRisk')}
               </h2>
             </div>
 
             <div className="flex flex-col gap-6 flex-1">
               <div className="flex flex-col gap-2">
                 <span className="text-[11px] uppercase font-bold tracking-widest text-gray-400">
-                  <Translate>Identified Hazard Index</Translate>
+                  {t('weather.identifiedHazardIndex')}
                 </span>
                 <span className={`text-sm font-bold ${riskAssessment?.warning ? 'text-amber-600' : 'text-green-600'}`}>
-                  <Translate>{riskAssessment?.risk}</Translate>
+                  {riskAssessment?.risk}
                 </span>
               </div>
 
               <div className="flex flex-col gap-2 border-t border-gray-100 pt-5">
                 <span className="text-[11px] uppercase font-bold tracking-widest text-gray-400">
-                  <Translate>Agronomist Cultivation Advice</Translate>
+                  {t('weather.agronomistAdvice')}
                 </span>
                 <p className="text-sm text-gray-700 font-medium leading-relaxed">
-                  <Translate>{riskAssessment?.advice}</Translate>
+                  {riskAssessment?.advice}
                 </p>
               </div>
             </div>
@@ -215,8 +230,8 @@ export default function WeatherUpdates() {
             <Sun className="w-5 h-5 text-green-700" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-green-900"><Translate>Live Atmospheric Tracking Active</Translate></h4>
-            <p className="text-xs text-green-700 mt-0.5"><Translate>Forecast data is continuously calibrated using regional meteorological stations.</Translate></p>
+            <h4 className="text-sm font-bold text-green-900">{t('weather.liveTracking')}</h4>
+            <p className="text-xs text-green-700 mt-0.5">{t('weather.liveTrackingDesc')}</p>
           </div>
         </div>
 

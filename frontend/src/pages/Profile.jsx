@@ -181,9 +181,9 @@ export default function Profile() {
       <div className="flex flex-col gap-1 border-b border-emerald-950/10 pb-4">
         <h1 className="text-3xl font-extrabold tracking-tight text-gradient-green flex items-center gap-3">
           <User className="w-8 h-8 text-emerald-400" />
-          <span>Profile Settings</span>
+          <span>{t('profile.title') || 'Profile Settings'}</span>
         </h1>
-        <p className="text-slate-400 text-sm">Review database parameters, update contacts, or modify preference constraints.</p>
+        <p className="text-slate-400 text-sm">{t('profile.desc') || 'Review database parameters, update contacts, or modify preference constraints.'}</p>
       </div>
 
       {/* Success/Error Alerts */}
@@ -274,7 +274,7 @@ export default function Profile() {
           <form onSubmit={handleProfileSubmit} className="glass-panel rounded-3xl p-6 flex flex-col gap-5">
             <div className="flex justify-between items-center border-b border-emerald-950/15 pb-3">
               <span className="text-xs uppercase font-mono tracking-widest text-emerald-400 font-bold">
-                {editMode ? 'Edit Profile Settings' : 'Personal Profile Parameters'}
+                {editMode ? (t('profile.editTitle') || 'Edit Profile Settings') : (t('profile.infoTitle') || 'Personal Profile Parameters')}
               </span>
               {!editMode && (
                 <button
@@ -282,7 +282,7 @@ export default function Profile() {
                   onClick={() => setEditMode(true)}
                   className="px-4 py-1.5 rounded-xl btn-primary text-slate-100 text-xs font-semibold cursor-pointer"
                 >
-                  Edit Profile
+                  {t('profile.editBtn') || 'Edit Profile'}
                 </button>
               )}
             </div>
@@ -292,7 +292,7 @@ export default function Profile() {
               
               {/* Full Name */}
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Full Name</label>
+                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.fullName') || 'Full Name'}</label>
                 <input
                   type="text"
                   required
@@ -316,7 +316,7 @@ export default function Profile() {
 
               {/* Phone Number */}
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Phone Number</label>
+                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.phone') || 'Phone Number'}</label>
                 <input
                   type="tel"
                   required
@@ -329,7 +329,7 @@ export default function Profile() {
 
               {/* Email */}
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Email Address</label>
+                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.email') || 'Email Address'}</label>
                 <input
                   type="email"
                   required
@@ -342,7 +342,7 @@ export default function Profile() {
 
               {/* Preferred Language */}
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Preferred Language</label>
+                <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.preferredLanguage') || 'Preferred Language'}</label>
                 <select
                   disabled={!editMode}
                   value={profileData.language}
@@ -350,10 +350,11 @@ export default function Profile() {
                   className="p-2.5 rounded-lg input-field bg-slate-950 text-slate-200 disabled:opacity-60"
                 >
                   <option value="en">English</option>
-                  <option value="ml">Malayalam (മലയാളം)</option>
-                  <option value="ta">Tamil (தமிழ்)</option>
-                  <option value="te">Telugu (తెలుగు)</option>
-                  <option value="hi">Hindi (हिन्दी)</option>
+                  <option value="ta">தமிழ் (Tamil - TA)</option>
+                  <option value="ml">മലയാളം (Malayalam - ML)</option>
+                  <option value="kn">ಕನ್ನಡ (Kannada - KN)</option>
+                  <option value="te">తెలుగు (Telugu - TE)</option>
+                  <option value="hi">हिन्दी (Hindi - HI)</option>
                 </select>
               </div>
 
@@ -447,7 +448,7 @@ export default function Profile() {
               {profileData.role === 'farmer' && (
                 <>
                   <div className="flex flex-col gap-1">
-                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Cultivation District</label>
+                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.district') || 'Cultivation District'}</label>
                     <select
                       disabled={!editMode}
                       value={profileData.district}
@@ -460,7 +461,7 @@ export default function Profile() {
                     </select>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">State Region</label>
+                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.state') || 'State Region'}</label>
                     <input
                       type="text"
                       disabled={!editMode}
@@ -470,7 +471,7 @@ export default function Profile() {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Village/Town Name</label>
+                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.village') || 'Village/Town Name'}</label>
                     <input
                       type="text"
                       disabled={!editMode}
@@ -481,7 +482,7 @@ export default function Profile() {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Farm Land Size (Acres)</label>
+                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.farmSize') || 'Farm Land Size (Acres)'}</label>
                     <input
                       type="text"
                       disabled={!editMode}
@@ -492,7 +493,7 @@ export default function Profile() {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Primary Cultivated Crop</label>
+                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.primaryCrops') || 'Primary Cultivated Crop'}</label>
                     <select
                       disabled={!editMode}
                       value={profileData.primaryCrop || 'Coconut'}
@@ -543,7 +544,7 @@ export default function Profile() {
                     />
                   </div>
                   <div className="flex flex-col gap-1 sm:col-span-2">
-                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">Mailing Address</label>
+                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.address') || 'Mailing Address'}</label>
                     <textarea
                       disabled={!editMode}
                       rows={2}
@@ -566,14 +567,14 @@ export default function Profile() {
                   onClick={() => { setEditMode(false); fetchProfile(); }}
                   className="px-5 py-2 rounded-xl bg-slate-800 text-slate-400 cursor-pointer font-bold"
                 >
-                  Cancel
+                  {t('common.cancel') || 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl btn-primary text-slate-100 cursor-pointer font-bold flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.25)]"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Save Profile</span>
+                  <span>{t('profile.saveBtn') || 'Save Profile'}</span>
                 </button>
               </div>
             )}

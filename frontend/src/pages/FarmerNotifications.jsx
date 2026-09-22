@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
 import { MessageSquare, Bell } from 'lucide-react';
 
 export default function FarmerNotifications() {
   const { token } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [chatNotifications, setChatNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +37,7 @@ export default function FarmerNotifications() {
       <div className="flex flex-col gap-1.5 border-b border-[#10D28C]/10 pb-5">
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 flex items-center gap-3">
           <Bell className="w-8 h-8 text-green-600 animate-pulse" />
-          <span>Notifications Log</span>
+          <span>{t('notifications.title') || 'Notifications Log'}</span>
         </h1>
         <p className="text-slate-500 text-sm font-semibold">
           Review incoming chat notifications and expert replies.
@@ -46,11 +48,11 @@ export default function FarmerNotifications() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3">
             <div className="w-8 h-8 rounded-full border-3 border-slate-200 border-t-green-600 animate-spin"></div>
-            <span className="text-xs text-slate-400 font-semibold">Loading notifications...</span>
+            <span className="text-xs text-slate-400 font-semibold">{t('common.loading') || 'Loading notifications...'}</span>
           </div>
         ) : chatNotifications.length === 0 ? (
           <div className="text-center py-16 text-slate-400 text-xs font-semibold">
-            No new notifications.
+            {t('notifications.noNotifications') || 'No new notifications.'}
           </div>
         ) : (
           <div className="flex flex-col gap-3">

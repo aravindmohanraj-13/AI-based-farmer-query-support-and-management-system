@@ -237,7 +237,7 @@ export default function Sidebar() {
       'Reminders': 'రిమైండర్లు',
       'Farm Records': 'పంట రికార్డులు',
       'Community Forum': 'రైతుల ఫోరమ్',
-      'Profile': 'ಪ್ರೊಫೈಲ್ ಸೆಟ್ಟಿಂಗ್ಸ್',
+      'Profile': 'ప్రొఫైల్ సెట్టింగ్స్',
       'Settings': 'సెట్టింగ్స్',
       'Farmer Management': 'రైతుల నిర్వహణ',
       'Expert Management': 'నిపుణుల నిర్వహణ',
@@ -450,8 +450,14 @@ export default function Sidebar() {
               </div>
               {!isCollapsed && (
                 <span className="text-xs font-semibold tracking-wide">
-                  Settings
+                  {getTranslatedLabel('Settings')}
                 </span>
+              )}
+
+              {isCollapsed && (
+                <div className="absolute left-20 ml-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-[#1B4332] text-[10px] font-bold tracking-wide whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-lg hidden md:block">
+                  {getTranslatedLabel('Settings')}
+                </div>
               )}
             </NavLink>
           </nav>

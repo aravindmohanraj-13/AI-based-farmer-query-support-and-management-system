@@ -231,9 +231,11 @@ export default function Register() {
                   className="peer w-full h-12 pl-12 pr-10 bg-white border border-[#E5E7EB] rounded-2xl text-[#1B4332] focus:outline-none focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 transition-all appearance-none cursor-pointer shadow-sm"
                 >
                   <option value="en" className="bg-white">English</option>
-                  <option value="ml" className="bg-white">Malayalam (മലയാളം)</option>
-                  <option value="ta" className="bg-white">Tamil (தமிழ்)</option>
-                  <option value="hi" className="bg-white">Hindi (हिन्दी)</option>
+                  <option value="ta" className="bg-white">தமிழ் (Tamil - TA)</option>
+                  <option value="ml" className="bg-white">മലയാളം (Malayalam - ML)</option>
+                  <option value="kn" className="bg-white">ಕನ್ನಡ (Kannada - KN)</option>
+                  <option value="te" className="bg-white">తెలుగు (Telugu - TE)</option>
+                  <option value="hi" className="bg-white">हिन्दी (Hindi - HI)</option>
                 </select>
                 <Globe className="absolute left-4 top-1/2 -translate-y-1/2 text-[#5F6F52]/60 w-5 h-5 peer-focus:text-[#2E7D32]" aria-hidden="true" />
                 <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-[#5F6F52]/60 w-4 h-4 pointer-events-none" aria-hidden="true" />

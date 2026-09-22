@@ -7,7 +7,6 @@ import {
   ShoppingBag, PlusCircle, Trash2, Edit, AlertCircle, Sparkles,
   CheckCircle2, X, User, Info, DollarSign, Calendar
 } from 'lucide-react';
-import Translate from '../components/Translate';
 
 export default function Marketplace() {
   const { user, token } = useAuth();
@@ -199,6 +198,18 @@ export default function Marketplace() {
     { name: 'Coconut', reason: 'High steady demand matching current local buyer needs.', trend: 'Stable' },
     { name: 'Pepper', reason: 'Shortage in local yards has driven prices up by 8%.', trend: '+8%' }
   ];
+
+  const getTranslatedCrop = (c) => {
+    if (!c) return '';
+    const k = c.toLowerCase();
+    return t(`crops.${k}`) || c;
+  };
+
+  const getTranslatedDistrict = (d) => {
+    if (!d) return '';
+    const k = d.toLowerCase();
+    return t(`districts.${k}`) || d;
+  };
 
   const fetchCropsData = async () => {
     setLoading(true);
@@ -423,7 +434,7 @@ export default function Marketplace() {
             {t('marketplace.title')}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Browse local crop listings or list your farm harvest to connect with dealers directly.
+            {t('marketplace.subtitle')}
           </p>
         </div>
 
@@ -435,7 +446,7 @@ export default function Marketplace() {
               className="relative h-11 px-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-bold flex items-center gap-2 hover:bg-emerald-100 transition-all cursor-pointer shadow-sm"
             >
               <ShoppingBag className="w-4 h-4 text-emerald-700" />
-              <span>Cart</span>
+              <span>{t('marketplace.cart', 'Cart')}</span>
               {cart.length > 0 && (
                 <span className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-500 text-white font-bold text-[10px] flex items-center justify-center animate-pulse">
                   {cart.reduce((sum, item) => sum + item.quantity, 0)}
@@ -495,9 +506,9 @@ export default function Marketplace() {
                 <Sparkles className="w-5 h-5 text-green-600" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-green-700 uppercase tracking-wider font-mono">🤖 AI Crop Recommendations</h3>
+                <h3 className="text-sm font-bold text-green-700 uppercase tracking-wider font-mono">🤖 {t('marketplace.aiRecommendations')}</h3>
                 <p className="text-xs text-gray-500 mt-1 max-w-2xl">
-                  Trending crop varieties in demand or seeing positive market movements matching your regional trends.
+                  {t('marketplace.aiRecommendationsDesc')}
                 </p>
                 <div className="flex flex-wrap gap-2.5 mt-3.5">
                   {recommendedCrops.map((c, i) => (
@@ -507,7 +518,7 @@ export default function Marketplace() {
                       className="px-3 py-1.5 rounded-full bg-green-50 border border-green-100 hover:border-green-300 text-[10px] text-gray-700 flex items-center gap-1.5 transition-all cursor-pointer"
                       title={c.reason}
                     >
-                      <span className="font-bold">{c.name}</span>
+                      <span className="font-bold">{getTranslatedCrop(c.name)}</span>
                       <span className="text-green-800 bg-green-100 px-1.5 py-0.5 rounded-full font-mono text-[9px]">
                         {c.trend}
                       </span>
@@ -520,7 +531,7 @@ export default function Marketplace() {
 
           {/* Filtering Header Panel */}
           <div className="bg-white shadow-sm p-5 rounded-2xl border border-gray-200 flex flex-col gap-4">
-            <h3 className="text-xs font-mono font-bold tracking-widest text-gray-500 uppercase">Search & Filters</h3>
+            <h3 className="text-xs font-mono font-bold tracking-widest text-gray-500 uppercase">{t('marketplace.searchAndFilters')}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Search Crop name */}
               <div className="relative group">
@@ -544,7 +555,7 @@ export default function Marketplace() {
                 >
                   <option value="">{t('marketplace.filterLocation')}</option>
                   {districtsList.map(d => (
-                    <option key={d} value={d}>{d}</option>
+                    <option key={d} value={d}>{getTranslatedDistrict(d)}</option>
                   ))}
                 </select>
               </div>
@@ -556,7 +567,7 @@ export default function Marketplace() {
                   type="number"
                   value={minPrice}
                   onChange={(e) => setMinPrice(e.target.value)}
-                  placeholder="Min Price (₹)"
+                  placeholder={t('marketplace.minPrice')}
                   className="w-full h-11 pl-10 pr-4 bg-white border border-gray-300 rounded-xl text-gray-900 placeholder:text-gray-400 text-xs focus:outline-none focus:border-green-600 focus:ring-4 focus:ring-green-600/10 transition-all shadow-sm"
                 />
               </div>
@@ -568,7 +579,7 @@ export default function Marketplace() {
                   type="number"
                   value={maxPrice}
                   onChange={(e) => setMaxPrice(e.target.value)}
-                  placeholder="Max Price (₹)"
+                  placeholder={t('marketplace.maxPrice')}
                   className="w-full h-11 pl-10 pr-4 bg-white border border-gray-300 rounded-xl text-gray-900 placeholder:text-gray-400 text-xs focus:outline-none focus:border-green-600 focus:ring-4 focus:ring-green-600/10 transition-all shadow-sm"
                 />
               </div>
@@ -586,7 +597,7 @@ export default function Marketplace() {
                 className="flex items-center gap-1.5 text-[10px] text-gray-500 hover:text-green-600 font-bold self-start mt-1 cursor-pointer transition-colors"
               >
                 <RefreshCw className="w-3 h-3" />
-                Reset Filters
+                {t('common.cancel', 'Reset Filters')}
               </button>
             )}
           </div>
@@ -599,9 +610,9 @@ export default function Marketplace() {
           ) : crops.length === 0 ? (
             <div className="bg-white shadow-sm p-16 text-center rounded-[20px] border border-gray-200">
               <ShoppingBag className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-gray-900">No Listings Found</h3>
+              <h3 className="text-base font-bold text-gray-900">{t('marketplace.noListings', 'No Listings Found')}</h3>
               <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1.5">
-                We couldn't find any crop listings matching your search parameters. Try expanding your filters.
+                {t('marketplace.noListingsDesc', 'We couldn\'t find any crop listings matching your search parameters. Try expanding your filters.')}
               </p>
             </div>
           ) : (
@@ -619,7 +630,7 @@ export default function Marketplace() {
                     ) : (
                       <div className="flex flex-col items-center gap-2 text-gray-400">
                         <ShoppingBag className="w-10 h-10" />
-                        <span className="text-[10px] uppercase font-mono tracking-wider font-bold">No Image Provided</span>
+                        <span className="text-[10px] uppercase font-mono tracking-wider font-bold">{t('marketplace.noImage', 'No Image Provided')}</span>
                       </div>
                     )}
                     <span className="absolute top-3 right-3 px-3 py-1.5 rounded-full bg-white/90 backdrop-blur-sm text-green-700 border border-green-200 text-xs font-bold font-mono shadow-sm">
@@ -631,20 +642,20 @@ export default function Marketplace() {
                   <div className="p-5 flex-1 flex flex-col gap-3">
                     <div className="flex justify-between items-start">
                       <div>
-                        <h4 className="text-lg font-bold text-gray-900"><Translate>{crop.cropName}</Translate></h4>
+                        <h4 className="text-lg font-bold text-gray-900">{getTranslatedCrop(crop.cropName)}</h4>
                         <div className="flex items-center gap-1.5 text-gray-500 text-xs mt-1">
                           <MapPin className="w-3.5 h-3.5 text-green-600" />
-                          <span><Translate>{crop.location}</Translate></span>
+                          <span>{getTranslatedDistrict(crop.location)}</span>
                         </div>
                       </div>
                       <div className="text-right">
-                        <span className="text-[10px] font-mono font-bold tracking-wider text-gray-400 uppercase">Quantity</span>
-                        <p className="text-xs font-bold text-gray-900 mt-0.5"><Translate>{crop.quantity}</Translate></p>
+                        <span className="text-[10px] font-mono font-bold tracking-wider text-gray-400 uppercase">{t('marketplace.quantity')}</span>
+                        <p className="text-xs font-bold text-gray-900 mt-0.5">{crop.quantity}</p>
                       </div>
                     </div>
 
                     <p className="text-xs text-gray-500 line-clamp-2 mt-1">
-                      <Translate>{crop.description || 'No description provided by the seller.'}</Translate>
+                      {crop.description || t('marketplace.noDescription')}
                     </p>
 
                     <div className="flex items-center gap-2 border-t border-gray-100 pt-3 mt-auto">
@@ -652,8 +663,8 @@ export default function Marketplace() {
                         {crop.sellerName ? crop.sellerName[0] : 'S'}
                       </div>
                       <div className="text-[10px]">
-                        <span className="text-gray-400 block">Seller</span>
-                        <span className="font-semibold text-gray-700"><Translate>{crop.sellerName || 'Farmer'}</Translate></span>
+                        <span className="text-gray-400 block">{t('marketplace.seller')}</span>
+                        <span className="font-semibold text-gray-700">{crop.sellerName || 'Farmer'}</span>
                       </div>
                     </div>
                   </div>
@@ -665,7 +676,7 @@ export default function Marketplace() {
                       className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 text-xs font-bold transition-all cursor-pointer shadow-sm"
                     >
                       <ShoppingBag className="w-4 h-4 text-emerald-100" />
-                      <span>Add to Cart</span>
+                      <span>{t('marketplace.addToCart')}</span>
                     </button>
                   </div>
 
@@ -677,7 +688,7 @@ export default function Marketplace() {
                       className="flex-1 h-10 rounded-xl bg-white border border-gray-200 text-gray-700 hover:text-green-600 hover:border-green-300 hover:bg-green-50 flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer shadow-sm"
                     >
                       <Phone className="w-3.5 h-3.5" />
-                      <span>Call</span>
+                      <span>{t('marketplace.callSeller')}</span>
                     </a>
 
                     {/* WhatsApp link */}
@@ -688,7 +699,7 @@ export default function Marketplace() {
                       className="flex-1 h-10 rounded-xl bg-green-50 border border-green-200 text-green-700 hover:bg-green-100 hover:border-green-300 flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer shadow-sm"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
-                      <span>WhatsApp</span>
+                      <span>{t('marketplace.chatWhatsapp')}</span>
                     </a>
 
                     {/* Inquire Link */}
@@ -717,8 +728,8 @@ export default function Marketplace() {
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between border-b border-gray-200 pb-4">
             <div>
-              <h3 className="text-lg font-bold text-gray-900">My Listings</h3>
-              <p className="text-xs text-gray-500">Manage your posted crops, list new harvest, and check dealer interest.</p>
+              <h3 className="text-lg font-bold text-gray-900">{t('marketplace.myListings', 'My Listings')}</h3>
+              <p className="text-xs text-gray-500">{t('marketplace.myListingsDesc', 'Manage your posted crops, list new harvest, and check dealer interest.')}</p>
             </div>
             <button
               onClick={handleOpenAddModal}
@@ -736,16 +747,16 @@ export default function Marketplace() {
           ) : myCrops.length === 0 ? (
             <div className="bg-white shadow-sm p-16 text-center rounded-[20px] border border-gray-200">
               <ShoppingBag className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-gray-900">You haven't listed any crops</h3>
+              <h3 className="text-base font-bold text-gray-900">{t('marketplace.noCropsListed', 'You haven\'t listed any crops')}</h3>
               <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1.5 mb-5">
-                Post your harvest on the platform so buyers and dealers in your area can browse your listings and reach out.
+                {t('marketplace.noCropsListedDesc', 'Post your harvest on the platform so buyers and dealers in your area can browse your listings and reach out.')}
               </p>
               <button
                 onClick={handleOpenAddModal}
                 className="mx-auto h-10 px-5 border border-green-600 text-green-700 hover:bg-green-50 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                List Your First Crop
+                {t('marketplace.addListing')}
               </button>
             </div>
           ) : (
@@ -771,7 +782,7 @@ export default function Marketplace() {
                   {/* Info details */}
                   <div className="p-5 flex-1 flex flex-col gap-2">
                     <div className="flex justify-between items-start">
-                      <h4 className="text-base font-bold text-gray-900">{crop.cropName}</h4>
+                      <h4 className="text-base font-bold text-gray-900">{getTranslatedCrop(crop.cropName)}</h4>
                       <span className="text-xs bg-green-50 text-green-700 px-2.5 py-0.5 rounded-full border border-green-200 font-semibold">
                         {crop.quantity}
                       </span>
@@ -779,17 +790,17 @@ export default function Marketplace() {
 
                     <div className="flex items-center gap-1.5 text-gray-500 text-xs mt-1">
                       <MapPin className="w-3.5 h-3.5 text-green-600" />
-                      <span>{crop.location}</span>
+                      <span>{getTranslatedDistrict(crop.location)}</span>
                     </div>
 
                     {/* Interest count badge */}
                     <div className="mt-3 bg-gray-50 border border-gray-100 p-3 rounded-xl flex justify-between items-center">
-                      <span className="text-[10px] uppercase font-mono tracking-wider font-bold text-gray-500">Inquiries Received</span>
+                      <span className="text-[10px] uppercase font-mono tracking-wider font-bold text-gray-500">{t('marketplace.inquiriesReceived', 'Inquiries Received')}</span>
                       <button
                         onClick={() => setViewingInterestsForCrop(crop)}
                         className="text-xs font-bold text-green-600 hover:underline cursor-pointer"
                       >
-                        {crop.buyerInterest?.length || 0} Inquiries
+                        {crop.buyerInterest?.length || 0} {t('marketplace.inquiries', 'Inquiries')}
                       </button>
                     </div>
                   </div>
@@ -801,14 +812,14 @@ export default function Marketplace() {
                       className="flex-1 h-9 rounded-xl bg-white border border-gray-200 text-gray-600 hover:text-green-600 hover:border-green-300 hover:bg-green-50 flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer shadow-sm"
                     >
                       <Edit className="w-3.5 h-3.5" />
-                      <span>Edit</span>
+                      <span>{t('common.edit')}</span>
                     </button>
                     <button
                       onClick={() => handleDeleteCrop(crop.id || crop._id)}
                       className="flex-1 h-9 rounded-xl bg-white border border-gray-200 text-gray-600 hover:text-red-600 hover:border-red-300 hover:bg-red-50 flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer shadow-sm"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
+                      <span>{t('common.delete')}</span>
                     </button>
                   </div>
                 </div>
@@ -830,28 +841,28 @@ export default function Marketplace() {
             </button>
 
             <h3 className="text-xl font-bold tracking-wide text-gray-900 flex items-center gap-2 mb-6">
-              {editingCrop ? 'Modify Crop Listing' : 'List New Crop for Sale'}
+              {editingCrop ? t('marketplace.modifyListing', 'Modify Crop Listing') : t('marketplace.addListing')}
             </h3>
 
             <form onSubmit={handleFormSubmit} className="flex flex-col gap-5 text-xs font-semibold">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Crop Name selector */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Crop Name</label>
+                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.cropName')}</label>
                   <select
                     value={formCropName}
                     onChange={(e) => setFormCropName(e.target.value)}
                     className="w-full h-12 px-4 bg-white border border-gray-300 rounded-xl text-gray-900 focus:outline-none focus:border-green-600 focus:ring-4 focus:ring-green-600/10 transition-all appearance-none cursor-pointer"
                   >
                     {cropsList.map(c => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>{getTranslatedCrop(c)}</option>
                     ))}
                   </select>
                 </div>
 
                 {/* Quantity */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Quantity (e.g. 500 kg / 2 tons)</label>
+                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.quantity')}</label>
                   <input
                     type="text"
                     required
@@ -864,7 +875,7 @@ export default function Marketplace() {
 
                 {/* Price */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Price per Unit (₹)</label>
+                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.price')}</label>
                   <div className="relative">
                     <input
                       type="number"
@@ -892,7 +903,7 @@ export default function Marketplace() {
                   <div className="flex items-center gap-1.5 mt-1.5 px-3 py-2 bg-green-50 border border-green-100 rounded-xl">
                     <Sparkles className="w-3.5 h-3.5 text-green-600 shrink-0" />
                     <span className="text-[10px] text-gray-600">
-                      {aiLoading ? 'AI computing recommendation...' : `AI Suggested price range for ${formCropName} in ${formLocation}: `}
+                      {aiLoading ? 'AI computing recommendation...' : `${t('marketplace.suggestedPrice')}: `}
                       {!aiLoading && <span className="text-green-700 font-bold">{aiPriceSuggestion}</span>}
                     </span>
                   </div>
@@ -900,21 +911,21 @@ export default function Marketplace() {
 
                 {/* Location */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Harvest Location</label>
+                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.location')}</label>
                   <select
                     value={formLocation}
                     onChange={(e) => setFormLocation(e.target.value)}
                     className="w-full h-12 px-4 bg-white border border-gray-300 rounded-xl text-gray-900 focus:outline-none focus:border-green-600 focus:ring-4 focus:ring-green-600/10 transition-all appearance-none cursor-pointer"
                   >
                     {districtsList.map(d => (
-                      <option key={d} value={d}>{d}</option>
+                      <option key={d} value={d}>{getTranslatedDistrict(d)}</option>
                     ))}
                   </select>
                 </div>
 
                 {/* Phone Contact */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Contact Phone Number</label>
+                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.phone')}</label>
                   <input
                     type="tel"
                     required
@@ -927,7 +938,7 @@ export default function Marketplace() {
 
                 {/* WhatsApp Contact */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">WhatsApp Number</label>
+                  <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.whatsapp')}</label>
                   <input
                     type="tel"
                     required
@@ -941,7 +952,7 @@ export default function Marketplace() {
 
               {/* Description */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Listing Description (Optional)</label>
+                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.description')}</label>
                 <textarea
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
@@ -953,7 +964,7 @@ export default function Marketplace() {
 
               {/* Crop Image Upload */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Crop Image</label>
+                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.cropImage', 'Crop Image')}</label>
                 <div className="flex flex-col sm:flex-row gap-4 items-center">
                   {formImagePreview && (
                     <div className="w-24 h-24 rounded-2xl bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
@@ -963,7 +974,7 @@ export default function Marketplace() {
                   <div className="flex-1 w-full">
                     <label className="w-full h-14 rounded-xl border border-dashed border-gray-300 bg-gray-50 hover:bg-green-50 hover:border-green-300 flex items-center justify-center gap-2 cursor-pointer transition-colors text-gray-500 hover:text-gray-900">
                       <Plus className="w-5 h-5 text-green-600" />
-                      <span>{formImagePreview ? 'Change Selected Image' : 'Upload Crop Image (JPEG/PNG)'}</span>
+                      <span>{formImagePreview ? t('common.edit', 'Change Selected Image') : t('marketplace.uploadImage', 'Upload Crop Image (JPEG/PNG)')}</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -980,7 +991,7 @@ export default function Marketplace() {
                 type="submit"
                 className="w-full h-12 rounded-xl font-bold bg-green-600 hover:bg-green-700 text-white transition-all cursor-pointer flex items-center justify-center gap-2 mt-2 shadow-sm"
               >
-                <span>{editingCrop ? 'Save Changes' : 'Post Crop Listing'}</span>
+                <span>{editingCrop ? t('common.save') : t('marketplace.addListing')}</span>
               </button>
             </form>
           </div>
@@ -999,7 +1010,7 @@ export default function Marketplace() {
             </button>
 
             <h3 className="text-xl font-bold tracking-wide text-gray-900 flex items-center gap-2 mb-2">
-              Leave Direct Inquiry
+              {t('marketplace.expressInterest')}
             </h3>
             <p className="text-xs text-gray-500 mb-5">
               Submit your inquiry details directly. The seller will see your message and contact info inside their dashboard.
@@ -1007,7 +1018,7 @@ export default function Marketplace() {
 
             <form onSubmit={handleSendInterest} className="flex flex-col gap-4 text-xs font-semibold">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Your Contact Phone Number</label>
+                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.interestPhone')}</label>
                 <input
                   type="tel"
                   required
@@ -1019,7 +1030,7 @@ export default function Marketplace() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">Inquiry Message</label>
+                <label className="text-[10px] uppercase font-mono tracking-widest text-gray-500 font-bold">{t('marketplace.interestMessage')}</label>
                 <textarea
                   required
                   rows="4"
@@ -1035,7 +1046,7 @@ export default function Marketplace() {
                 disabled={interestSending}
                 className="w-full h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white flex items-center justify-center font-bold transition cursor-pointer shadow-sm"
               >
-                {interestSending ? 'Submitting Inquiry...' : 'Submit Inquiry'}
+                {interestSending ? t('common.loading') : t('marketplace.expressInterest')}
               </button>
             </form>
           </div>
@@ -1117,7 +1128,7 @@ export default function Marketplace() {
               <div className="p-6 border-b border-gray-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <ShoppingBag className="w-5 h-5 text-emerald-600" />
-                  <h3 className="text-lg font-bold text-gray-900">Your Shopping Cart</h3>
+                  <h3 className="text-lg font-bold text-gray-900">{t('marketplace.cart', 'Your Shopping Cart')}</h3>
                 </div>
                 <button
                   onClick={() => setShowCart(false)}
@@ -1132,7 +1143,7 @@ export default function Marketplace() {
                 {cart.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center">
                     <ShoppingBag className="w-16 h-16 text-slate-300 animate-bounce" />
-                    <p className="font-bold text-slate-700">Your cart is empty</p>
+                    <p className="font-bold text-slate-700">{t('marketplace.cartEmpty', 'Your cart is empty')}</p>
                     <p className="text-xs text-slate-450 max-w-xs">Browse the crop listings in the marketplace and add items to your cart.</p>
                   </div>
                 ) : (
@@ -1140,9 +1151,9 @@ export default function Marketplace() {
                     <div key={item.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex justify-between gap-3 text-xs">
                       <div className="flex flex-col gap-1.5 flex-1">
                         <span className="font-mono text-[9px] text-emerald-700 uppercase font-bold">
-                          {item.sellerName} • {item.location}
+                          {item.sellerName} • {getTranslatedDistrict(item.location)}
                         </span>
-                        <h4 className="font-bold text-slate-800 text-sm">{item.cropName}</h4>
+                        <h4 className="font-bold text-slate-800 text-sm">{getTranslatedCrop(item.cropName)}</h4>
                         <p className="font-mono text-[11px] text-slate-500 font-bold">₹{item.price} / {item.unit}</p>
                         
                         {/* Quantity adjusting buttons */}
@@ -1186,7 +1197,7 @@ export default function Marketplace() {
               {cart.length > 0 && (
                 <div className="p-6 border-t border-gray-100 bg-slate-50 flex flex-col gap-4">
                   <div className="flex justify-between items-center text-sm font-bold text-slate-800">
-                    <span>Total Cost:</span>
+                    <span>{t('marketplace.totalCost', 'Total Cost')}:</span>
                     <span className="font-mono text-lg text-emerald-800">
                       ₹{cart.reduce((sum, item) => sum + (item.price * item.quantity), 0)}
                     </span>
@@ -1196,13 +1207,13 @@ export default function Marketplace() {
                       onClick={clearCart}
                       className="flex-1 py-2.5 rounded-xl border border-gray-300 text-slate-700 bg-white hover:bg-gray-50 text-xs font-bold transition cursor-pointer"
                     >
-                      Clear All
+                      {t('marketplace.clearCart', 'Clear All')}
                     </button>
                     <button
                       onClick={handlePlaceOrder}
                       className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer shadow-sm shadow-emerald-600/10"
                     >
-                      Place Order
+                      {t('marketplace.placeOrder', 'Place Order')}
                     </button>
                   </div>
                 </div>

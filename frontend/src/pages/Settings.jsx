@@ -373,17 +373,22 @@ export default function Settings() {
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.preferredLanguage')}</label>
+                    <label className="text-[10px] uppercase font-mono text-slate-500 font-bold">{t('profile.preferredLanguage') || 'Preferred Language'}</label>
                     <select
-                      value={settings.language}
-                      onChange={(e) => setSettings({ ...settings, language: e.target.value })}
+                      value={settings.language || locale}
+                      onChange={(e) => {
+                        const newLang = e.target.value;
+                        setSettings({ ...settings, language: newLang });
+                        changeLanguage(newLang);
+                      }}
                       className="input-field"
                     >
                       <option value="en">English</option>
-                      <option value="ml">മലയാളം</option>
-                      <option value="ta">தமிழ்</option>
-                      <option value="te">తెలుగు</option>
-                      <option value="hi">हिन्दी</option>
+                      <option value="ta">தமிழ் (Tamil - TA)</option>
+                      <option value="ml">മലയാളം (Malayalam - ML)</option>
+                      <option value="kn">ಕನ್ನಡ (Kannada - KN)</option>
+                      <option value="te">తెలుగు (Telugu - TE)</option>
+                      <option value="hi">हिन्दी (Hindi - HI)</option>
                     </select>
                   </div>
 

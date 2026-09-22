@@ -187,7 +187,7 @@ export default function MarketPrices() {
           }`}
         >
           <BarChart2 className="w-4 h-4" />
-          <span>Price Graph Analysis</span>
+          <span>{t('prices.graphTab')}</span>
         </button>
         <button
           type="button"
@@ -199,7 +199,7 @@ export default function MarketPrices() {
           }`}
         >
           <Table className="w-4 h-4" />
-          <span>Pricing Records List</span>
+          <span>{t('prices.listTab')}</span>
         </button>
       </div>
 
@@ -212,7 +212,7 @@ export default function MarketPrices() {
             
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="text-xs uppercase font-bold tracking-wider text-slate-700 flex items-center gap-1.5">
-                <Filter className="w-4 h-4 text-green-600" /> Filter Criteria
+                <Filter className="w-4 h-4 text-green-600" /> {t('prices.filterCriteria')}
               </span>
               <button
                 type="button"
@@ -220,7 +220,7 @@ export default function MarketPrices() {
                 className="text-slate-500 hover:text-green-600 transition flex items-center gap-1 cursor-pointer text-xs font-bold"
               >
                 <RefreshCw className="w-3 h-3" />
-                <span>Reset</span>
+                <span>{t('prices.reset')}</span>
               </button>
             </div>
 
@@ -258,7 +258,7 @@ export default function MarketPrices() {
               onClick={loadData}
               className="w-full mt-2 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-xs shadow-md transition cursor-pointer hover:shadow-lg active:scale-98"
             >
-              Search
+              {t('prices.search')}
             </button>
 
           </div>
@@ -272,27 +272,27 @@ export default function MarketPrices() {
               {/* Quick Metrics display */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl flex flex-col shadow-sm">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Latest Price</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">{t('prices.latestPrice')}</span>
                   <span className="text-lg font-black text-slate-800 font-mono mt-1">₹{stats.latest}/kg</span>
                 </div>
                 
                 <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl flex flex-col shadow-sm">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Highest Price</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">{t('prices.highestPrice')}</span>
                   <span className="text-lg font-black text-emerald-700 font-mono mt-1">₹{stats.highest}/kg</span>
                 </div>
 
                 <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl flex flex-col shadow-sm">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Lowest Price</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">{t('prices.lowestPrice')}</span>
                   <span className="text-lg font-black text-red-600 font-mono mt-1">₹{stats.lowest}/kg</span>
                 </div>
 
                 <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl flex flex-col shadow-sm">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Average Rate</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">{t('prices.averageRate')}</span>
                   <span className="text-lg font-black text-blue-700 font-mono mt-1">₹{stats.average}/kg</span>
                 </div>
 
                 <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl flex flex-col col-span-2 sm:col-span-1 shadow-sm">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">5-Mo Trend</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">{t('prices.fiveMonthTrend')}</span>
                   <span className={`text-lg font-black font-mono mt-1 ${
                     stats.trend > 0 ? 'text-emerald-700' : stats.trend < 0 ? 'text-red-600' : 'text-slate-500'
                   }`}>
@@ -313,7 +313,7 @@ export default function MarketPrices() {
                   <div className="text-center py-20 text-slate-400 text-sm">{t('common.loading')}</div>
                 ) : pricesData.length === 0 ? (
                   <div className="text-center py-20 text-slate-500 text-xs">
-                    No historical trend data found for the selected filter parameters.
+                    {t('prices.noPrices')}
                   </div>
                 ) : (
                   <div className="w-full h-auto flex flex-col gap-4 items-center relative">
@@ -330,11 +330,11 @@ export default function MarketPrices() {
                         disabled={selectedDateIndex === 0}
                         className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shadow-sm"
                       >
-                        &larr; Prev Date
+                        &larr; {t('prices.prevDate')}
                       </button>
 
                       <div className="flex flex-col items-center gap-0.5">
-                        <span className="text-[9px] uppercase tracking-wider font-mono text-slate-400">Selected Date Index</span>
+                        <span className="text-[9px] uppercase tracking-wider font-mono text-slate-400">{t('prices.dateField', 'Selected Date Index')}</span>
                         <span className="text-emerald-700 font-extrabold text-xs font-mono">
                           {pricesData[selectedDateIndex]?.date || 'None'}
                         </span>
@@ -350,7 +350,7 @@ export default function MarketPrices() {
                         disabled={selectedDateIndex === pricesData.length - 1}
                         className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shadow-sm"
                       >
-                        Next Date &rarr;
+                        {t('prices.nextDate')} &rarr;
                       </button>
                     </div>
                     
@@ -459,11 +459,11 @@ export default function MarketPrices() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-500 uppercase font-bold text-[9px] tracking-wider">
-                      <th className="py-2.5 px-3">Crop</th>
-                      <th className="py-2.5 px-3">District</th>
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3 text-right">Price</th>
-                      <th className="py-2.5 px-3 text-right">Trend / Change</th>
+                      <th className="py-2.5 px-3">{t('prices.tableCrop')}</th>
+                      <th className="py-2.5 px-3">{t('prices.tableDistrict')}</th>
+                      <th className="py-2.5 px-3">{t('prices.tableDate')}</th>
+                      <th className="py-2.5 px-3 text-right">{t('prices.tablePrice')}</th>
+                      <th className="py-2.5 px-3 text-right">{t('prices.fiveMonthTrend', 'Trend / Change')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -473,7 +473,7 @@ export default function MarketPrices() {
                       </tr>
                     ) : allFiltered.length === 0 ? (
                       <tr>
-                        <td colSpan="5" className="text-center py-8 text-slate-500">No price records found. Try adjusting filter parameters.</td>
+                        <td colSpan="5" className="text-center py-8 text-slate-500">{t('prices.noPrices')}</td>
                       </tr>
                     ) : (
                       allFiltered.map((d, idx) => {

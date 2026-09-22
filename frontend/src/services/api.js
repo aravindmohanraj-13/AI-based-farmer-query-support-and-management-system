@@ -1575,5 +1575,69 @@ export const api = {
       console.error('deleteForumReply error:', e);
       return { success: false, message: e.message };
     }
+  },
+
+  // GOVERNMENT SCHEMES & APPLICATIONS
+  getSchemes: async (token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/schemes`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('getSchemes error:', e);
+      return { success: false, message: e.message, data: [] };
+    }
+  },
+
+  getSchemeById: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/schemes/${id}`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('getSchemeById error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  applyScheme: async (data, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/schemes/apply`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(data)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('applyScheme error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  getMyApplications: async (token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/schemes/applications/my`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('getMyApplications error:', e);
+      return { success: false, message: e.message, data: [] };
+    }
+  },
+
+  deleteSchemeApplication: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/schemes/applications/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('deleteSchemeApplication error:', e);
+      return { success: false, message: e.message };
+    }
   }
 };

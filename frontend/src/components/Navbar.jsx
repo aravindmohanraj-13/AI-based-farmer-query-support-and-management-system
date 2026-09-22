@@ -14,7 +14,7 @@ export default function Navbar() {
       en: {
         welcomeBack: "Welcome back",
         subtitle: "Optimizing farm advisory yields today.",
-        searchPlaceholder: "Search crop advisories, prices, disease info...",
+        searchPlaceholder: "Search farmers, crops, schemes...",
         pending: "Pending",
         myProfile: "My Profile",
         settings: "Settings",
@@ -24,7 +24,7 @@ export default function Navbar() {
       ml: {
         welcomeBack: "വീണ്ടും സ്വാഗതം",
         subtitle: "ഫാം ഉപദേശങ്ങൾ മെച്ചപ്പെടുത്തുന്നു.",
-        searchPlaceholder: "കാർഷിക ഉപദേശങ്ങൾ, വിലകൾ, വിവരങ്ങൾ എന്നിവ തിരയുക...",
+        searchPlaceholder: "കർഷകർ, വിളകൾ, പദ്ധതികൾ എന്നിവ തിരയുക...",
         pending: "ബാക്കി",
         myProfile: "എന്റെ പ്രൊഫൈൽ",
         settings: "ക്രമീകരണങ്ങൾ",
@@ -34,7 +34,7 @@ export default function Navbar() {
       ta: {
         welcomeBack: "மீண்டும் வருக",
         subtitle: "பண்ணை ஆலோசனைகளை மேம்படுத்துதல்.",
-        searchPlaceholder: "பயிர் ஆலோசனைகள், விலைகள், நோய் விவரங்களை தேடுங்கள்...",
+        searchPlaceholder: "விவசாயிகள், பயிர்கள், திட்டங்களைத் தேடுங்கள்...",
         pending: "நிலுவையில் உள்ளது",
         myProfile: "என் சுயவிவரம்",
         settings: "அமைப்புகள்",
@@ -44,7 +44,7 @@ export default function Navbar() {
       te: {
         welcomeBack: "తిరిగి స్వాగతం",
         subtitle: "వ్యవసాయ సలహాలను మెరుగుపరుస్తుంది.",
-        searchPlaceholder: "పంట సలహాలు, ధరలు, వ్యాధి వివరాలను శోధించండి...",
+        searchPlaceholder: "రైతులు, పంటలు, పథకాలను వెతకండి...",
         pending: "పెండింగ్",
         myProfile: "నా ప్రొఫైల్",
         settings: "సెట్టింగ్స్",
@@ -54,7 +54,7 @@ export default function Navbar() {
       hi: {
         welcomeBack: "फिर से स्वागत है",
         subtitle: "कृषि सलाह को बेहतर बनाना।",
-        searchPlaceholder: "फसल सलाह, कीमतें, रोग संबंधी जानकारी खोजें...",
+        searchPlaceholder: "किसानों, फसलों, योजनाओं को खोजें...",
         pending: "लंबित",
         myProfile: "मेरी प्रोफ़ाइल",
         settings: "सेटिंग्स",
@@ -64,7 +64,7 @@ export default function Navbar() {
       kn: {
         welcomeBack: "ಮರಳಿ ಸ್ವಾಗತ",
         subtitle: "ಇಂದು ಕೃಷಿ ಸಲಹೆಗಳ ಇಳುವರಿಯನ್ನು ಉತ್ತಮಗೊಳಿಸುವುದು.",
-        searchPlaceholder: "ಬೆಳೆ ಸಲಹೆಗಳು, ಬೆಲೆಗಳು, ರೋಗದ ಮಾಹಿತಿ ಹುಡುಕಿ...",
+        searchPlaceholder: "ರೈತರು, ಬೆಳೆಗಳು, ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಿ...",
         pending: "ಬಾಕಿ ಉಳಿದಿರುವ",
         myProfile: "ನನ್ನ ಪ್ರೊಫೈಲ್",
         settings: "ಸೆಟ್ಟಿಂಗ್ಸ್",
@@ -184,19 +184,20 @@ export default function Navbar() {
         
         {/* Language selector */}
         {user && (
-          <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FFF5] border border-[#C8E6C9] text-[#2E7D32] text-xs font-bold shadow-sm">
+          <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FFF5] border border-[#C8E6C9] text-[#2E7D32] text-xs font-bold shadow-sm hover:border-[#2E7D32] transition">
             <Globe className="w-4 h-4 shrink-0 text-[#2E7D32]" />
             <select
               value={locale}
               onChange={(e) => changeLanguage(e.target.value)}
-              className="bg-transparent text-[#2E7D32] border-none outline-none cursor-pointer text-xs font-bold font-sans"
+              className="bg-transparent text-[#2E7D32] border-none outline-none cursor-pointer text-xs font-bold font-sans pr-1"
+              title="Select Platform Language"
             >
-              <option value="en" className="bg-white text-[#1B4332]">EN</option>
-              <option value="ml" className="bg-white text-[#1B4332]">ML</option>
-              <option value="ta" className="bg-white text-[#1B4332]">TA</option>
-              <option value="te" className="bg-white text-[#1B4332]">TE</option>
-              <option value="hi" className="bg-white text-[#1B4332]">HI</option>
-              <option value="kn" className="bg-white text-[#1B4332]">KN</option>
+              <option value="en" className="bg-white text-[#1B4332]">English</option>
+              <option value="ta" className="bg-white text-[#1B4332]">தமிழ் (Tamil - TA)</option>
+              <option value="ml" className="bg-white text-[#1B4332]">മലയാളം (Malayalam - ML)</option>
+              <option value="kn" className="bg-white text-[#1B4332]">ಕನ್ನಡ (Kannada - KN)</option>
+              <option value="te" className="bg-white text-[#1B4332]">తెలుగు (Telugu - TE)</option>
+              <option value="hi" className="bg-white text-[#1B4332]">हिन्दी (Hindi - HI)</option>
             </select>
           </div>
         )}

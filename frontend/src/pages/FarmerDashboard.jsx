@@ -110,23 +110,23 @@ export default function FarmerDashboard() {
 
         <div className="flex flex-col gap-1.5 z-10">
           <h2 className="text-2xl md:text-3xl font-extrabold text-[#1B4332] tracking-tight">
-            Hello, {user?.fullName} 🧑‍🌾
+            {t('dashboard.helloUser', { name: user?.fullName || '' })}
           </h2>
           <p className="text-xs text-[#5F6F52] max-w-lg mt-0.5">
-            Your cultivation district is configured to <span className="text-[#2E7D32] font-bold">{user?.district}</span>. Check your crop alerts, weather updates, and queries below.
+            {t('dashboard.districtConfigured', { district: user?.district || 'Palakkad' })}
           </p>
           <div className="flex gap-2.5 mt-4">
             <Link
               to="/advisory"
               className="h-10 px-5 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white flex items-center justify-center text-xs font-bold transition-all shadow-sm transform active:scale-95"
             >
-              Consult AI Advisor
+              {t('dashboard.consultAi')}
             </Link>
             <Link
               to="/recommendation"
               className="h-10 px-5 rounded-xl bg-white border border-[#E5E7EB] text-[#1B4332] hover:bg-[#F8FFF5] hover:border-[#2E7D32] flex items-center justify-center text-xs font-bold transition-all shadow-sm"
             >
-              Analyze Crops
+              {t('dashboard.analyzeCrops')}
             </Link>
           </div>
         </div>
@@ -137,9 +137,9 @@ export default function FarmerDashboard() {
             <CloudRain className="w-6 h-6 animate-bounce" />
           </div>
           <div>
-            <span className="text-[10px] text-[#5F6F52] font-mono font-bold tracking-wider block uppercase">Local Weather</span>
+            <span className="text-[10px] text-[#5F6F52] font-mono font-bold tracking-wider block uppercase">{t('dashboard.localWeather')}</span>
             <span className="text-sm font-extrabold text-[#1B4332] mt-0.5">{currentDayWeather.temp}°C, {currentDayWeather.condition}</span>
-            <span className="text-[10px] text-[#5F6F52] block mt-0.5">Humidity: {currentDayWeather.humidity}%</span>
+            <span className="text-[10px] text-[#5F6F52] block mt-0.5">{t('dashboard.humidity')}: {currentDayWeather.humidity}%</span>
           </div>
         </div>
       </div>
@@ -147,29 +147,29 @@ export default function FarmerDashboard() {
       {/* Grid containing core statistic counts */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white rounded-2xl border border-[#E5E7EB] flex flex-col p-5 hover:border-[#C8E6C9] transition duration-300 shadow-md">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-[#2E7D32]">Crop Advisory Queries</span>
+          <span className="text-[10px] uppercase font-bold tracking-wider text-[#2E7D32]">{t('dashboard.cropAdvisoryQueries')}</span>
           <h3 className="text-3xl font-extrabold text-[#1B4332] mt-2">{queriesCount.total}</h3>
           <div className="flex justify-between mt-3 text-xs text-[#5F6F52] border-t border-[#E5E7EB] pt-3">
-            <span>Resolved: <strong className="text-[#2E7D32]">{queriesCount.resolved}</strong></span>
-            <span>Pending: <strong className="text-[#F9A825]">{queriesCount.pending}</strong></span>
+            <span>{t('dashboard.resolved')}: <strong className="text-[#2E7D32]">{queriesCount.resolved}</strong></span>
+            <span>{t('dashboard.pending')}: <strong className="text-[#F9A825]">{queriesCount.pending}</strong></span>
           </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E5E7EB] flex flex-col p-5 hover:border-[#C8E6C9] transition duration-300 shadow-md">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-[#2E7D32]">Crop Management Reminders</span>
+          <span className="text-[10px] uppercase font-bold tracking-wider text-[#2E7D32]">{t('dashboard.cropManagementReminders')}</span>
           <h3 className="text-3xl font-extrabold text-[#1B4332] mt-2">{reminders.length}</h3>
           <div className="flex justify-between mt-3 text-xs text-[#5F6F52] border-t border-[#E5E7EB] pt-3">
-            <span>Pending today: <strong className="text-[#F9A825]">{reminders.filter(r => !r.due).length}</strong></span>
-            <Link to="/reminders" className="text-[#2E7D32] hover:underline font-bold">Manage</Link>
+            <span>{t('dashboard.pendingToday')}: <strong className="text-[#F9A825]">{reminders.filter(r => !r.due).length}</strong></span>
+            <Link to="/reminders" className="text-[#2E7D32] hover:underline font-bold">{t('dashboard.manage')}</Link>
           </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E5E7EB] flex flex-col p-5 hover:border-[#C8E6C9] transition duration-300 shadow-md">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-[#2E7D32]">Soil Condition Check</span>
-          <h3 className="text-sm font-extrabold text-[#1B4332] mt-4 uppercase font-mono tracking-wide">Neutral / Optimal (pH 6.5)</h3>
+          <span className="text-[10px] uppercase font-bold tracking-wider text-[#2E7D32]">{t('dashboard.soilConditionCheck')}</span>
+          <h3 className="text-sm font-extrabold text-[#1B4332] mt-4 uppercase font-mono tracking-wide">{t('dashboard.soilOptimal')}</h3>
           <div className="flex justify-between mt-5 text-xs text-[#5F6F52] border-t border-[#E5E7EB] pt-3">
-            <span className="truncate">Primary Crop: <strong>{user?.primaryCrop || 'None Listed'}</strong></span>
-            <Link to="/profile" className="text-[#2E7D32] hover:underline font-bold shrink-0">Profile</Link>
+            <span className="truncate">{t('dashboard.primaryCrop')}: <strong>{user?.primaryCrop || t('dashboard.noneListed')}</strong></span>
+            <Link to="/profile" className="text-[#2E7D32] hover:underline font-bold shrink-0">{t('dashboard.profile')}</Link>
           </div>
         </div>
       </div>
@@ -184,13 +184,13 @@ export default function FarmerDashboard() {
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col shadow-md">
             <h3 className="text-base font-bold text-[#1B4332] flex items-center gap-2 mb-4 border-b border-[#E5E7EB] pb-3">
               <Calendar className="w-5 h-5 text-[#2E7D32]" />
-              Today's Farming Reminders
+              {t('dashboard.todaysReminders')}
             </h3>
 
             {reminders.length === 0 ? (
               <div className="text-center py-8 text-[#5F6F52]">
                 <Info className="w-8 h-8 mx-auto mb-2 text-[#5F6F52]/50" />
-                <p className="text-xs">No tasks due today. Composting or basin clearing is recommended.</p>
+                <p className="text-xs">{t('dashboard.noTasksToday')}</p>
               </div>
             ) : (
               <div className="flex flex-col gap-3 max-h-60 overflow-y-auto pr-1">
@@ -223,7 +223,7 @@ export default function FarmerDashboard() {
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col shadow-md">
             <h3 className="text-base font-bold text-[#1B4332] flex items-center gap-2 mb-4 border-b border-[#E5E7EB] pb-3">
               <TrendingUp className="w-5 h-5 text-[#2E7D32]" />
-              Market Price Trends ({user?.district || 'Kottayam'})
+              {t('dashboard.marketPriceTrends', { district: user?.district || 'Palakkad' })}
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -235,12 +235,12 @@ export default function FarmerDashboard() {
                     </div>
                     <div>
                       <span className="text-xs font-bold text-[#1B4332]">{p.crop}</span>
-                      <span className="text-[10px] text-[#5F6F52] block mt-0.5">Updated: {new Date(p.date).toLocaleDateString()}</span>
+                      <span className="text-[10px] text-[#5F6F52] block mt-0.5">{t('dashboard.updated')}: {new Date(p.date).toLocaleDateString()}</span>
                     </div>
                   </div>
                   <div className="text-right">
                     <span className="text-xs font-extrabold text-[#2E7D32]">₹{p.price} / kg</span>
-                    <span className="text-[9px] text-[#5F6F52] block mt-0.5">Average</span>
+                    <span className="text-[9px] text-[#5F6F52] block mt-0.5">{t('dashboard.average')}</span>
                   </div>
                 </div>
               ))}
@@ -250,7 +250,7 @@ export default function FarmerDashboard() {
               to="/prices"
               className="text-xs font-bold text-[#2E7D32] hover:underline flex items-center gap-1 mt-4 self-start"
             >
-              <span>View full price charts</span>
+              <span>{t('dashboard.viewFullCharts')}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -267,11 +267,11 @@ export default function FarmerDashboard() {
 
             <h3 className="text-xs font-bold text-[#2E7D32] uppercase tracking-wider font-mono flex items-center gap-2 mb-3">
               <Sparkles className="w-4 h-4 text-[#2E7D32]" />
-              AI Advisory Recommendation
+              {t('dashboard.aiAdvisoryRecommendation')}
             </h3>
             
             <p className="text-xs text-[#1B4332] leading-relaxed font-semibold">
-              Based on high moisture forecasts in **{user?.district}**, we advise spraying **1% Bordeaux mixture** on coconut crowns as a preventative measure against Bud Rot disease. Keep nitrogen top-dressing minimal to prevent blast onset in paddy crops.
+              {t('dashboard.aiAdvisoryTip', { district: user?.district || 'Palakkad' })}
             </p>
           </div>
 
@@ -279,19 +279,19 @@ export default function FarmerDashboard() {
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col shadow-md">
             <h3 className="text-xs font-bold text-[#1B4332] uppercase tracking-wider font-mono flex items-center gap-2 mb-3">
               <Sprout className="w-4 h-4 text-[#2E7D32]" />
-              Soil Health Insights
+              {t('dashboard.soilHealthInsights')}
             </h3>
             <div className="flex flex-col gap-2.5">
               <div className="flex justify-between items-center bg-[#F8FFF5] p-2.5 rounded-xl border border-[#E5E7EB] shadow-sm">
-                <span className="text-xs text-[#5F6F52]">Current pH</span>
-                <span className="text-xs font-bold text-[#1B4332] font-mono">6.5 (Neutral)</span>
+                <span className="text-xs text-[#5F6F52]">{t('dashboard.currentPh')}</span>
+                <span className="text-xs font-bold text-[#1B4332] font-mono">6.5 ({t('dashboard.soilOptimal')})</span>
               </div>
               <div className="flex justify-between items-center bg-[#F8FFF5] p-2.5 rounded-xl border border-[#E5E7EB] shadow-sm">
-                <span className="text-xs text-[#5F6F52]">Soil Condition</span>
-                <span className="text-xs font-bold text-[#2E7D32] font-mono">Optimal</span>
+                <span className="text-xs text-[#5F6F52]">{t('dashboard.soilCondition')}</span>
+                <span className="text-xs font-bold text-[#2E7D32] font-mono">{t('dashboard.optimal')}</span>
               </div>
               <p className="text-[10px] text-[#1B4332] leading-normal mt-1 bg-[#E8F5E9] p-2 rounded-lg border border-[#C8E6C9] font-medium">
-                🌱 Composting with cow dung or bio-slurry is recommended twice this month.
+                {t('dashboard.compostTip')}
               </p>
             </div>
           </div>
@@ -300,23 +300,23 @@ export default function FarmerDashboard() {
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col shadow-md">
             <h3 className="text-xs font-bold text-[#1B4332] uppercase tracking-wider font-mono flex items-center gap-2 mb-3">
               <Landmark className="w-4 h-4 text-[#2E7D32]" />
-              Government Schemes
+              {t('dashboard.governmentSchemes')}
             </h3>
             <div className="flex flex-col gap-3">
               <div className="p-3 bg-[#F8FFF5] border border-[#E5E7EB] rounded-xl hover:border-[#C8E6C9] transition-all cursor-pointer shadow-sm">
-                <span className="text-[9px] uppercase font-mono font-bold text-[#2E7D32]">Coconut Board Package</span>
-                <h4 className="text-xs font-bold text-[#1B4332] mt-1">Subsidy for bio-control agents rejuvenation</h4>
+                <span className="text-[9px] uppercase font-mono font-bold text-[#2E7D32]">{t('dashboard.coconutBoardPackage')}</span>
+                <h4 className="text-xs font-bold text-[#1B4332] mt-1">{t('dashboard.coconutBoardDesc')}</h4>
               </div>
               <div className="p-3 bg-[#F8FFF5] border border-[#E5E7EB] rounded-xl hover:border-[#C8E6C9] transition-all cursor-pointer shadow-sm">
-                <span className="text-[9px] uppercase font-mono font-bold text-[#2E7D32]">State Horticulture Mission</span>
-                <h4 className="text-xs font-bold text-[#1B4332] mt-1">Drip Irrigation setup 50% subsidy registration</h4>
+                <span className="text-[9px] uppercase font-mono font-bold text-[#2E7D32]">{t('dashboard.stateHorticulture')}</span>
+                <h4 className="text-xs font-bold text-[#1B4332] mt-1">{t('dashboard.stateHorticultureDesc')}</h4>
               </div>
             </div>
             <Link
               to="/schemes"
               className="text-xs font-bold text-[#2E7D32] hover:underline flex items-center gap-1 mt-4 self-start"
             >
-              <span>Browse active schemes</span>
+              <span>{t('dashboard.browseActiveSchemes')}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>

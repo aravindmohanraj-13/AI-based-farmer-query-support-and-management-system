@@ -73,8 +73,13 @@ if (!fs.existsSync(DB_FILE)) {
       data.forum_replies = [];
       modified = true;
     }
-    if (!data.government_schemes) {
-      data.government_schemes = [];
+    if (!data.government_schemes || data.government_schemes.length === 0) {
+      try {
+        const { defaultGovernmentSchemes } = await import('../data/defaultSchemes.js');
+        data.government_schemes = defaultGovernmentSchemes;
+      } catch (e) {
+        data.government_schemes = [];
+      }
       modified = true;
     }
     if (!data.scheme_applications) {

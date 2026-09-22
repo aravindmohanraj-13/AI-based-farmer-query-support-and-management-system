@@ -1,6 +1,7 @@
 import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
 import { localDb } from './localDb.js';
+import { defaultGovernmentSchemes } from '../data/defaultSchemes.js';
 
 dotenv.config();
 
@@ -349,65 +350,8 @@ const initializeTables = async () => {
 
   // Seed default Government Schemes
   try {
-    const defaultSchemes = [
-      {
-        id: 'scheme_kcc',
-        name: 'Kisan Credit Card (KCC) Scheme',
-        description: 'Provides term loans and meeting credit requirements for agricultural activities, cultivation, and maintenance of farm assets.',
-        eligibility: 'All farmers, including owner-cultivators, tenant farmers, and sharecroppers.',
-        benefits: 'Simplified credit access at low interest rates (around 4% after subvention). Covers post-harvest expenses and household consumption needs.',
-        required_documents: 'Proof of land ownership, identity proof (Aadhaar/PAN), address proof, passport size photograph.',
-        instructions: 'Fill the KCC application form online or visit your nearest cooperative bank with land details and identity documents.'
-      },
-      {
-        id: 'scheme_pmkisan',
-        name: 'PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)',
-        description: 'An initiative by the Government of India that provides up to Rs. 6,000 per year in three equal installments directly into the bank accounts of small and marginal farmers.',
-        eligibility: 'Small and marginal landholder farmer families with cultivable land holding up to 2 hectares.',
-        benefits: 'Financial assistance of Rs. 6,000 per annum to meet crop input and domestic expenses.',
-        required_documents: 'Land holding documents, Aadhaar card, bank account details, mobile number.',
-        instructions: 'Register on the PM-KISAN online portal or visit the local Krishi Bhavan/CSC center to upload land records.'
-      },
-      {
-        id: 'scheme_pmfby',
-        name: 'Pradhan Mantri Fasal Bima Yojana (PMFBY)',
-        description: 'A comprehensive crop insurance scheme to provide insurance coverage and financial support to farmers in the event of failure of any of the notified crops as a result of natural calamities, pests & diseases.',
-        eligibility: 'All farmers growing notified crops in notified areas, including sharecroppers and tenant farmers.',
-        benefits: 'Low premium rates (1.5% to 2% for food/oilseeds, 5% for commercial crops). Full insurance payout for crop loss.',
-        required_documents: 'Land record details, sowing certificate, bank passbook, identity proof.',
-        instructions: 'Apply online through the PMFBY portal or via bank/insurance agents within 10 days of sowing.'
-      },
-      {
-        id: 'scheme_shc',
-        name: 'Soil Health Card Scheme',
-        description: 'Promotes soil test-based nutrient management and issues Soil Health Cards containing crop-wise fertilizer dosage recommendations.',
-        eligibility: 'All farmers across India holding cultivable land.',
-        benefits: 'Custom fertilizer dosage recommendations to optimize inputs, reduce costs, and increase crop yields.',
-        required_documents: 'Land possession details, survey details, Aadhaar card.',
-        instructions: 'Submit soil samples to local soil testing labs or Krishi Bhavan to receive your Soil Health Card.'
-      },
-      {
-        id: 'scheme_pmksy',
-        name: 'PM Krishi Sinchayee Yojana (PMKSY)',
-        description: 'Promotes rainwater harvesting, field water conservation, and efficient micro-irrigation systems to improve farm water use efficiency.',
-        eligibility: 'Individual landholders, self-help groups, and cooperative farming societies.',
-        benefits: 'Up to 55% subsidy for small/marginal farmers and 45% for other farmers on micro-irrigation systems (drip/sprinkler).',
-        required_documents: 'Land ownership proof, bank passbook, Aadhaar card, crop certificate.',
-        instructions: 'Register online on the PMKSY state portal or submit application forms at your nearest Krishi Bhavan.'
-      },
-      {
-        id: 'scheme_smam',
-        name: 'Sub-Mission on Agricultural Mechanization (SMAM)',
-        description: 'Promotes agricultural mechanization by providing direct subsidies on modern agricultural machinery, tractors, and tools.',
-        eligibility: 'Individual landholding farmers, farming self-help groups, and custom hiring centers.',
-        benefits: 'Financial subsidies ranging from 40% to 50% on tractors, tillers, rotavators, and harvesters.',
-        required_documents: 'Aadhaar card, land holding records, bank account details, machinery quotation.',
-        instructions: 'Apply through the Central Agricultural Machinery Direct Benefit Transfer (DBT) portal online.'
-      }
-    ];
-
     let seededCount = 0;
-    for (const sc of defaultSchemes) {
+    for (const sc of defaultGovernmentSchemes) {
       const [existing] = await pool.execute('SELECT COUNT(*) as count FROM government_schemes WHERE id = ?', [sc.id]);
       if (existing[0].count === 0) {
         await pool.execute(

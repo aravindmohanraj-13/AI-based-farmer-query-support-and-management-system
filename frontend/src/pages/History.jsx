@@ -93,7 +93,7 @@ export default function History() {
         return (
           <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[10px] font-bold tracking-wide">
             <User className="w-3.5 h-3.5 text-blue-600" />
-            <span>Expert Assigned</span>
+            <span>{t('history.expertAssigned')}</span>
           </span>
         );
       case 'pending_expert':
@@ -103,27 +103,27 @@ export default function History() {
           return (
             <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[10px] font-bold tracking-wide">
               <User className="w-3.5 h-3.5 text-blue-600" />
-              <span>Expert Assigned</span>
+              <span>{t('history.expertAssigned')}</span>
             </span>
           );
         }
         return (
           <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-50 border border-yellow-200 text-yellow-800 text-[10px] font-bold tracking-wide animate-pulse">
             <Clock className="w-3.5 h-3.5" />
-            <span>Waiting for Expert Assignment</span>
+            <span>{t('history.waitingAssignment')}</span>
           </span>
         );
       case 'escalated':
         return (
           <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-800 text-[10px] font-bold tracking-wide">
             <AlertCircle className="w-3.5 h-3.5" />
-            <span>Escalated</span>
+            <span>{t('history.escalated')}</span>
           </span>
         );
       default:
         return (
           <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 border border-gray-200 text-gray-600 text-[10px] font-bold tracking-wide">
-            <span>Pending AI</span>
+            <span>{t('history.pending')}</span>
           </span>
         );
     }
@@ -173,12 +173,12 @@ export default function History() {
                 </div>
                 <div className="flex items-center gap-2">
                   {q.confidence > 0 && q.status === 'resolved_ai' && (
-                    <span className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded font-bold border border-green-200">AI Confidence: {q.confidence}%</span>
+                    <span className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded font-bold border border-green-200">{t('history.aiConfidenceBadge', 'AI Confidence: {confidence}%', { confidence: q.confidence })}</span>
                   )}
                   <button
                     onClick={() => handleDelete(q.id || q._id)}
                     className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                    title="Delete Record"
+                    title={t('history.deleteRecord')}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -187,32 +187,32 @@ export default function History() {
 
               {/* Farmer Query Body */}
               <div className="flex flex-col gap-2 bg-gray-50 p-4 rounded-xl border border-gray-100">
-                <span className="text-[10px] uppercase font-mono tracking-widest font-bold text-gray-400 flex items-center gap-1.5"><User className="w-3.5 h-3.5" /> Your Query</span>
+                <span className="text-[10px] uppercase font-mono tracking-widest font-bold text-gray-400 flex items-center gap-1.5"><User className="w-3.5 h-3.5" /> {t('history.yourQuery')}</span>
                 <p className="text-gray-900 text-sm font-medium leading-relaxed">{q.query}</p>
               </div>
 
               {/* Simple Timeline */}
               <div className="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase font-mono tracking-wide px-2">
-                <span className="text-green-600 flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Submitted</span>
+                <span className="text-green-600 flex items-center gap-1"><CheckCircle className="w-3 h-3" /> {t('history.submitted')}</span>
                 <ChevronRight className="w-3 h-3" />
-                <span className={!['pending_expert', 'expert_pending', 'pending_ai', 'ai_processing'].includes((q.status || '').toLowerCase()) ? "text-green-600 flex items-center gap-1" : "flex items-center gap-1"}><CheckCircle className="w-3 h-3" /> AI Responded</span>
+                <span className={!['pending_expert', 'expert_pending', 'pending_ai', 'ai_processing'].includes((q.status || '').toLowerCase()) ? "text-green-600 flex items-center gap-1" : "flex items-center gap-1"}><CheckCircle className="w-3 h-3" /> {t('history.aiResponded')}</span>
                 <ChevronRight className="w-3 h-3" />
-                <span className={['resolved_expert', 'resolved', 'expert_answered'].includes((q.status || '').toLowerCase()) ? "text-green-600 flex items-center gap-1" : (q.expert_name || (q.status || '').toLowerCase() === 'expert_assigned' ? "text-blue-600 flex items-center gap-1" : "flex items-center gap-1")}><CheckCircle className="w-3 h-3" /> {q.expert_name ? "Expert Assigned" : "Expert Review"}</span>
+                <span className={['resolved_expert', 'resolved', 'expert_answered'].includes((q.status || '').toLowerCase()) ? "text-green-600 flex items-center gap-1" : (q.expert_name || (q.status || '').toLowerCase() === 'expert_assigned' ? "text-blue-600 flex items-center gap-1" : "flex items-center gap-1")}><CheckCircle className="w-3 h-3" /> {q.expert_name ? t('history.expertAssigned') : t('history.expertReview')}</span>
                 <ChevronRight className="w-3 h-3" />
-                <span className={(q.status || '').toLowerCase().includes('resolved') || (q.status || '').toLowerCase() === 'expert_answered' ? "text-green-600 flex items-center gap-1" : "flex items-center gap-1"}><CheckCircle className="w-3 h-3" /> Resolved</span>
+                <span className={(q.status || '').toLowerCase().includes('resolved') || (q.status || '').toLowerCase() === 'expert_answered' ? "text-green-600 flex items-center gap-1" : "flex items-center gap-1"}><CheckCircle className="w-3 h-3" /> {t('history.resolved')}</span>
               </div>
 
               {/* Response Body */}
               {q.response ? (
                 <div className="flex flex-col gap-4 bg-white p-5 rounded-2xl border border-gray-200 shadow-sm relative">
                   <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                    <span className="text-xs uppercase font-mono tracking-widest font-bold text-green-700 flex items-center gap-1.5"><Sprout className="w-4 h-4" /> Advisory Response</span>
+                    <span className="text-xs uppercase font-mono tracking-widest font-bold text-green-700 flex items-center gap-1.5"><Sprout className="w-4 h-4" /> {t('history.advisoryResponse')}</span>
                     {q.expert_name ? (
                       <div className="flex items-center gap-2 bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200">
                         <div className="w-5 h-5 rounded-full bg-green-100 text-green-700 flex items-center justify-center text-[10px] font-bold">
                           {q.expert_name[0]}
                         </div>
-                        <span className="text-[10px] font-bold text-gray-700">Expert: {q.expert_name} {q.expertSpecialization ? `(${q.expertSpecialization})` : ''}</span>
+                        <span className="text-[10px] font-bold text-gray-700">{t('history.expertBadge', 'Expert: {name}', { name: q.expert_name })} {q.expertSpecialization ? `(${q.expertSpecialization})` : ''}</span>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 bg-green-50 px-3 py-1.5 rounded-full border border-green-100">
@@ -245,7 +245,7 @@ export default function History() {
                 <div className="mt-2 border-t border-gray-100 pt-4">
                   {q.feedback && q.feedback.rating ? (
                     <div className="flex items-center gap-2 text-sm text-gray-500 bg-gray-50 p-3 rounded-xl border border-gray-100">
-                      <span className="font-medium">Your Rating:</span>
+                      <span className="font-medium">{t('history.rate')}:</span>
                       <div className="flex gap-0.5 text-yellow-400">
                         {Array.from({ length: q.feedback.rating }).map((_, i) => (
                           <Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
@@ -255,7 +255,7 @@ export default function History() {
                     </div>
                   ) : activeFeedbackId === q.id || activeFeedbackId === q._id ? (
                     <div className="p-5 rounded-2xl bg-gray-50 border border-gray-200 flex flex-col gap-4 shadow-sm">
-                      <span className="text-xs uppercase font-bold text-gray-700">Help us improve — Rate this resolution</span>
+                      <span className="text-xs uppercase font-bold text-gray-700">{t('history.rateResolution')}</span>
                       <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
                         <div className="flex gap-1">
                           {[1, 2, 3, 4, 5].map((s) => (
@@ -276,13 +276,13 @@ export default function History() {
                             onClick={() => submitFeedback(q.id || q._id)}
                             className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold cursor-pointer transition-colors shadow-sm"
                           >
-                            Submit
+                            {t('common.submit')}
                           </button>
                           <button
                             onClick={() => setActiveFeedbackId(null)}
                             className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold cursor-pointer transition-colors shadow-sm"
                           >
-                            Cancel
+                            {t('common.cancel')}
                           </button>
                         </div>
                       </div>

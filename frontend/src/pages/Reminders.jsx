@@ -172,7 +172,7 @@ export default function Reminders() {
               >
                 {crops.map(c => (
                   <option key={c} value={c}>
-                    {cropEmojis[c.toLowerCase()] || '🌱'} {c}
+                    {cropEmojis[c.toLowerCase()] || '🌱'} {t(`crops.${c.toLowerCase()}`, c)}
                   </option>
                 ))}
               </select>
@@ -231,7 +231,7 @@ export default function Reminders() {
                     }`}>
                       <div className="flex flex-col gap-1">
                         <span className="font-mono text-[10px] text-emerald-700 uppercase font-semibold">
-                          {cropEmojis[r.crop.toLowerCase()] || '🌱'} {r.crop} • {r.date}
+                          {cropEmojis[r.crop.toLowerCase()] || '🌱'} {t(`crops.${r.crop.toLowerCase()}`, r.crop)} • {r.date}
                         </span>
                         <p className="font-bold text-slate-800">{r.task}</p>
                         
@@ -266,7 +266,7 @@ export default function Reminders() {
                     onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                     className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition cursor-pointer text-xs font-bold"
                   >
-                    Previous
+                    {t('common.back', 'Previous')}
                   </button>
                   {[...Array(totalPages)].map((_, i) => {
                     const pageNum = i + 1;
@@ -291,7 +291,7 @@ export default function Reminders() {
                     onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
                     className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition cursor-pointer text-xs font-bold"
                   >
-                    Next
+                    {t('common.next', 'Next')}
                   </button>
                 </div>
               )}

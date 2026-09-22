@@ -310,6 +310,12 @@ export default function AskQuery() {
 
   const crops = ['Tomato', 'Banana', 'Paddy', 'Chilli', 'Coconut', 'Pepper', 'Cardamom', 'General Crop'];
 
+  const getTranslatedCrop = (c) => {
+    if (!c) return '';
+    const k = c.toLowerCase();
+    return t(`crops.${k}`) || c;
+  };
+
   const isPendingExpert = Boolean(
     result && (
       result.status === 'PENDING_EXPERT' ||
@@ -360,10 +366,10 @@ export default function AskQuery() {
           </div>
           <div>
             <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">
-              AgriSaarthi AI Advisory
+              {t('advisory.title')}
             </h1>
             <p className="text-xs md:text-sm text-gray-500 font-medium">
-              Intelligent agricultural advisory powered by OpenAI. Integrated with human expert routing.
+              {t('advisory.subtitle')}
             </p>
           </div>
         </div>
@@ -374,7 +380,7 @@ export default function AskQuery() {
         <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs md:text-sm font-semibold flex items-center gap-3 shadow-sm animate-shake">
           <AlertTriangle className="w-5 h-5 shrink-0 text-red-600" />
           <div className="flex flex-col gap-0.5">
-            <span className="font-bold text-red-950">AI Service Alert</span>
+            <span className="font-bold text-red-950">{t('advisory.aiAlert')}</span>
             <span>{errorMessage}</span>
           </div>
           <button onClick={() => setErrorMessage('')} className="ml-auto text-red-500 hover:text-red-700">
@@ -390,14 +396,14 @@ export default function AskQuery() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Target Crop:</label>
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('advisory.targetCrop')}</label>
               <select
                 value={selectedCrop}
                 onChange={e => setSelectedCrop(e.target.value)}
                 className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-800 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500/20"
               >
-                <option value="">Auto-Detect Crop</option>
-                {crops.map(c => <option key={c} value={c}>{c}</option>)}
+                <option value="">{t('advisory.autoDetectCrop')}</option>
+                {crops.map(c => <option key={c} value={c}>{getTranslatedCrop(c)}</option>)}
               </select>
             </div>
             
@@ -407,15 +413,15 @@ export default function AskQuery() {
                 onClick={handleClearChat}
                 className="px-3 py-1.5 rounded-xl border border-red-200 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer"
               >
-                Clear Chat
+                {t('advisory.clearChat')}
               </button>
             )}
           </div>
 
           <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
-            <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5 text-green-700" /> Voice Input</span>
+            <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5 text-green-700" /> {t('advisory.voiceInput')}</span>
             <span>•</span>
-            <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5 text-green-700" /> Photo Upload</span>
+            <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5 text-green-700" /> {t('advisory.photoUpload')}</span>
           </div>
         </div>
 
@@ -430,7 +436,7 @@ export default function AskQuery() {
                 }`}
               >
                 <span className="text-[10px] font-extrabold text-gray-400 uppercase mb-1 tracking-wider">
-                  {msg.role === 'user' ? 'You' : 'AgriSaarthi AI'}
+                  {msg.role === 'user' ? t('advisory.you') : t('advisory.aiName')}
                 </span>
                 <div
                   className={`p-3.5 rounded-2xl text-xs md:text-sm leading-relaxed ${
@@ -452,14 +458,14 @@ export default function AskQuery() {
           <div className="relative self-start rounded-2xl border-2 border-green-300 p-1.5 bg-green-50/50 shadow-sm flex items-center gap-3 animate-in fade-in duration-200">
             <img src={imagePreview} alt="Crop sample" className="w-20 h-20 object-cover rounded-xl" />
             <div className="pr-4">
-              <span className="text-xs font-bold text-green-900 block">Plant Photo Attached</span>
-              <span className="text-[11px] text-green-700 block">Live Vision Analysis</span>
+              <span className="text-xs font-bold text-green-900 block">{t('advisory.photoAttached', 'Plant Photo Attached')}</span>
+              <span className="text-[11px] text-green-700 block">{t('advisory.visionAnalysis', 'Live Vision Analysis')}</span>
             </div>
             <button
               type="button"
               onClick={clearImage}
               className="absolute -top-2 -right-2 p-1 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-md"
-              title="Remove image"
+              title={t('common.delete', 'Remove image')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -473,10 +479,10 @@ export default function AskQuery() {
               <div className="w-4 h-4 rounded-full bg-red-600 animate-ping" />
               <div>
                 <span className="text-xs font-black text-red-900 uppercase tracking-wider block">
-                  Listening to your speech...
+                  {t('advisory.listening')}
                 </span>
                 <span className="text-[11px] text-red-700">
-                  Speak in Malayalam, English, Tamil, or Hindi
+                  {t('advisory.listeningDesc')}
                 </span>
               </div>
             </div>
@@ -487,7 +493,7 @@ export default function AskQuery() {
                 onClick={stopRecording}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5"
               >
-                <MicOff className="w-4 h-4" /> Stop & Submit
+                <MicOff className="w-4 h-4" /> {t('advisory.stopRecording')}
               </button>
             </div>
           </div>
@@ -498,9 +504,9 @@ export default function AskQuery() {
           <div className="p-4 rounded-2xl bg-green-50 border border-green-200 flex items-center gap-3 text-green-900 text-xs font-bold animate-pulse">
             <RefreshCw className="w-5 h-5 animate-spin text-green-700 shrink-0" />
             <span>
-              {pipelineStatus === 'transcribing' && 'Transcribing speech...'}
-              {pipelineStatus === 'analyzing' && 'Generating agricultural response from AI...'}
-              {!pipelineStatus && 'Processing query...'}
+              {pipelineStatus === 'transcribing' && (t('advisory.transcribing') || 'Transcribing speech...')}
+              {pipelineStatus === 'analyzing' && (t('advisory.analyzing') || 'Generating agricultural response from AI...')}
+              {!pipelineStatus && (t('advisory.processing') || 'Processing query...')}
             </span>
           </div>
         )}
@@ -512,7 +518,7 @@ export default function AskQuery() {
               rows={3}
               value={queryText}
               onChange={e => setQueryText(e.target.value)}
-              placeholder="Type or speak your question (e.g. 'How can I prepare organic fertilizer at home?', 'Small insects are eating my tomato leaves')..."
+              placeholder={t('advisory.placeholder')}
               disabled={isRecording || submitting}
               className="w-full p-4 rounded-2xl border border-gray-200 bg-gray-50/50 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-500/10 text-xs md:text-sm font-medium transition-all resize-none shadow-inner"
             />
@@ -530,7 +536,7 @@ export default function AskQuery() {
                   title="Record Voice Query"
                 >
                   <Mic className="w-4 h-4 text-red-600" />
-                  <span>Speak Query</span>
+                  <span>{t('advisory.speakQuery')}</span>
                 </button>
               ) : (
                 <button
@@ -539,13 +545,13 @@ export default function AskQuery() {
                   className="px-4 py-2.5 rounded-xl font-bold text-xs bg-red-600 text-white shadow-md flex items-center gap-2 animate-bounce cursor-pointer"
                 >
                   <MicOff className="w-4 h-4" />
-                  <span>Done Speaking</span>
+                  <span>{t('advisory.stopRecording')}</span>
                 </button>
               )}
 
               <label className="px-4 py-2.5 rounded-xl font-bold text-xs bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 shadow-sm flex items-center gap-2 transition-all cursor-pointer">
                 <ImageIcon className="w-4 h-4 text-green-700" />
-                <span>{imagePreview ? 'Change Photo' : 'Upload Plant Photo'}</span>
+                <span>{imagePreview ? t('common.edit', 'Change Photo') : t('advisory.uploadPhoto')}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -563,7 +569,7 @@ export default function AskQuery() {
               className="px-6 py-2.5 rounded-xl font-extrabold text-xs text-white bg-green-700 hover:bg-green-800 shadow-md transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {submitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              <span>{submitting ? 'Processing...' : 'Submit Query'}</span>
+              <span>{submitting ? t('advisory.submitting') : t('advisory.submitQuery')}</span>
             </button>
           </div>
         </form>
@@ -581,7 +587,7 @@ export default function AskQuery() {
               </div>
               <div>
                 <h3 className="text-lg md:text-xl font-extrabold text-gray-900 tracking-tight">
-                  AI Advisory Response
+                  {t('advisory.responseHeader')}
                 </h3>
                 <p className="text-xs text-gray-500 font-semibold flex items-center gap-2">
                   <Cpu className="w-3.5 h-3.5 text-green-600 inline" />
@@ -594,17 +600,17 @@ export default function AskQuery() {
             <div className="flex flex-wrap items-center gap-2">
               {result.domain && (
                 <span className="px-3 py-1 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 text-xs font-extrabold">
-                  Domain: {result.domain}
+                  {t('advisory.domain')}: {result.domain}
                 </span>
               )}
               {result.complexity && (
                 <span className="px-3 py-1 rounded-lg bg-purple-50 text-purple-900 border border-purple-200 text-xs font-extrabold">
-                  Complexity: {result.complexity}
+                  {t('advisory.complexity')}: {result.complexity}
                 </span>
               )}
               {result.confidence !== undefined && (
                 <span className="px-3 py-1 rounded-lg bg-emerald-100 text-emerald-950 font-mono text-xs font-extrabold border border-emerald-300">
-                  AI Confidence: {typeof result.confidence === 'number' ? (result.confidence > 1 ? result.confidence : Math.round(result.confidence * 100)) : 90}%
+                  {t('advisory.confidence')}: {typeof result.confidence === 'number' ? (result.confidence > 1 ? result.confidence : Math.round(result.confidence * 100)) : 90}%
                 </span>
               )}
             </div>
@@ -617,15 +623,15 @@ export default function AskQuery() {
                 <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0" />
                 <div>
                   <span className="text-xs font-black text-amber-950 uppercase tracking-wider block">
-                    Status: Pending Expert Review
+                    {t('advisory.status')}: {t('advisory.expertReview')}
                   </span>
                   <span className="text-xs text-amber-900 font-medium">
-                    This query was evaluated as complex or requires human validation. It has been escalated {(result.expert_name || result.assignedExpert?.name || expertName) ? `and assigned to ${result.expert_name || result.assignedExpert?.name || expertName}` : 'to an Agricultural Specialist'}.
+                    {t('advisory.expertPendingBanner')}
                   </span>
                 </div>
               </div>
               <span className="px-3 py-1 rounded-xl bg-amber-200 text-amber-950 text-xs font-extrabold shrink-0">
-                Expert Required: Yes
+                {t('advisory.expertRequired')}: {t('common.yes', 'Yes')}
               </span>
             </div>
           )}
@@ -640,18 +646,18 @@ export default function AskQuery() {
                   </div>
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] font-black text-emerald-950 uppercase tracking-widest block">
-                      ASSIGNED EXPERT
+                      {t('advisory.assignedExpert')}
                     </span>
                     <h4 className="text-base font-extrabold text-gray-900 leading-tight">
                       {expertName}
                     </h4>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600 font-medium">
                       <span>
-                        Specialization: <strong className="font-bold text-emerald-950">{expertSpecialization}</strong>
+                        {t('advisory.specialization')}: <strong className="font-bold text-emerald-950">{expertSpecialization}</strong>
                       </span>
                       {assignedAtDate && (
                         <span className="text-gray-500 font-mono text-[11px]">
-                          Assigned At: {formatDateTime(assignedAtDate)}
+                          {t('advisory.assignedAt')}: {formatDateTime(assignedAtDate)}
                         </span>
                       )}
                     </div>
@@ -660,7 +666,7 @@ export default function AskQuery() {
                 <div className="flex items-center gap-2 shrink-0 self-start md:self-auto">
                   <span className="px-3.5 py-1.5 rounded-xl bg-emerald-200/90 text-emerald-950 text-xs font-extrabold border border-emerald-300 flex items-center gap-1.5 shadow-xs">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-800" />
-                    Status: Assigned
+                    {t('advisory.status')}: {t('advisory.statusExpertAssigned')}
                   </span>
                 </div>
               </div>
@@ -670,15 +676,15 @@ export default function AskQuery() {
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-700 shrink-0" />
                     <span className="text-xs font-black text-amber-950 uppercase tracking-wider">
-                      EXPERT ASSIGNMENT
+                      {t('advisory.expertRequired')}
                     </span>
                   </div>
                   <span className="px-3 py-1 rounded-xl bg-amber-200/80 text-amber-950 text-xs font-extrabold border border-amber-300">
-                    Status: Waiting for Expert Assignment
+                    {t('advisory.status')}: {t('advisory.waitingAssignment')}
                   </span>
                 </div>
                 <p className="text-xs text-amber-900 font-medium leading-relaxed">
-                  Your query has been added to the agricultural expert queue. A suitable expert will be assigned based on the query domain and crop.
+                  {t('advisory.expertQueueNotice')}
                 </p>
               </div>
             )
@@ -690,7 +696,7 @@ export default function AskQuery() {
             {/* Problem */}
             {result.problem && (
               <div className="p-4 rounded-2xl bg-gray-50 border border-gray-100 flex flex-col gap-1">
-                <span className="text-xs font-black text-gray-500 uppercase tracking-wider">Problem:</span>
+                <span className="text-xs font-black text-gray-500 uppercase tracking-wider">{t('advisory.problem')}:</span>
                 <p className="text-gray-900 font-semibold">{result.problem}</p>
               </div>
             )}
@@ -698,7 +704,7 @@ export default function AskQuery() {
             {/* Reason */}
             {result.reason && (
               <div className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 flex flex-col gap-1">
-                <span className="text-xs font-black text-blue-900 uppercase tracking-wider">Reason:</span>
+                <span className="text-xs font-black text-blue-900 uppercase tracking-wider">{t('advisory.reason')}:</span>
                 <p className="text-blue-950 leading-relaxed">{result.reason}</p>
               </div>
             )}
@@ -706,7 +712,7 @@ export default function AskQuery() {
             {/* Solution / Main Answer */}
             {(result.solution || result.answer || result.responseText) && (
               <div className="p-5 rounded-2xl bg-gradient-to-br from-green-50/80 via-emerald-50/50 to-white border border-green-200 flex flex-col gap-2 shadow-sm">
-                <span className="text-xs font-black text-green-950 uppercase tracking-wider">Solution:</span>
+                <span className="text-xs font-black text-green-950 uppercase tracking-wider">{t('advisory.solution')}:</span>
                 <p className="text-gray-900 leading-relaxed text-sm md:text-base whitespace-pre-line font-medium">
                   {result.solution || result.answer || result.responseText}
                 </p>
@@ -718,7 +724,7 @@ export default function AskQuery() {
               <div className="p-5 rounded-2xl bg-white border border-gray-200 flex flex-col gap-2 shadow-sm">
                 <span className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
                   <Activity className="w-4 h-4 text-green-700" />
-                  Steps:
+                  {t('advisory.steps')}:
                 </span>
                 <ol className="flex flex-col gap-2 pl-4 list-decimal text-gray-800">
                   {result.steps.map((step, idx) => (
@@ -731,15 +737,15 @@ export default function AskQuery() {
             {/* Prevention */}
             {result.prevention && (
               <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col gap-1">
-                <span className="text-xs font-black text-emerald-950 uppercase tracking-wider">Prevention:</span>
+                <span className="text-xs font-black text-emerald-950 uppercase tracking-wider">{t('advisory.prevention')}:</span>
                 <p className="text-emerald-950 leading-relaxed">{result.prevention}</p>
               </div>
             )}
 
             {/* Expert Required Footer Status */}
             <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-gray-500">
-              <span>Expert Required: <strong className={isPendingExpert ? 'text-amber-700' : 'text-green-700'}>{isPendingExpert ? 'Yes' : 'No'}</strong></span>
-              {result.crop && <span>Crop Context: {result.crop}</span>}
+              <span>{t('advisory.expertRequired')}: <strong className={isPendingExpert ? 'text-amber-700' : 'text-green-700'}>{isPendingExpert ? t('common.yes', 'Yes') : t('common.no', 'No')}</strong></span>
+              {result.crop && <span>{t('prices.crop', 'Crop')}: {getTranslatedCrop(result.crop)}</span>}
             </div>
 
           </div>
