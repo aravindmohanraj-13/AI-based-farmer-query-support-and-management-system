@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { getUserDb } from '../models/User.js';
 import { getExpertDb } from '../models/Expert.js';
 import { getFarmerDb } from '../models/Farmer.js';
+import { getBuyerDb } from '../models/Buyer.js';
 import { getOtpVerificationDb } from '../models/OtpVerification.js';
 import OtpService from '../services/OtpService.js';
 
@@ -10,7 +11,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'agrisaarthi-super-secret-key';
 
 const generateToken = (user) => {
   return jwt.sign(
-    { id: user.id || user._id, role: user.role, name: user.fullName, district: user.district },
+    { id: user.id || user._id, role: user.role, name: user.fullName, district: user.district, shopName: user.shopName || '' },
     JWT_SECRET,
     { expiresIn: '1h' }
   );
@@ -20,7 +21,8 @@ export const register = async (req, res) => {
   try {
     const { 
       fullName, username, password, phone, email, district, language, 
-      farmSize, primaryCrop, village, verificationId, emailVerificationId, phoneVerificationId 
+      farmSize, primaryCrop, village, verificationId, emailVerificationId, phoneVerificationId,
+      role = 'farmer', shopName, shopAddress, shopLocation
     } = req.body;
 
     const UserDb = getUserDb();
@@ -30,22 +32,87 @@ export const register = async (req, res) => {
     const normalizedEmail = OtpService.normalizeEmail(email);
     const normalizedPhone = OtpService.normalizePhone(phone);
 
+    // Validation
+    if (!fullName || !username || !password) {
+      return res.status(400).json({ success: false, message: 'Full name, username, and password are required.' });
+    }
+
+    if (!phone || !normalizedPhone) {
+      return res.status(400).json({ success: false, message: 'A valid 10-digit mobile number is required.' });
+    }
+
+    if (!email || !normalizedEmail) {
+      return res.status(400).json({ success: false, message: 'A valid email address is required.' });
+    }
+
+    const allUsers = await UserDb.find({});
+
     // Check if user exists by username
-    const userExists = await UserDb.findOne({ username });
+    const userExists = allUsers.find(u => u.username && u.username.toLowerCase() === username.toLowerCase().trim());
     if (userExists) {
       return res.status(400).json({ success: false, message: 'Username is already taken' });
+    }
+
+    // Check if phone exists
+    const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+    const phoneExists = allUsers.find(u => u.phone && String(u.phone).replace(/\D/g, '').slice(-10) === cleanPhone);
+    if (phoneExists) {
+      return res.status(400).json({ success: false, message: 'This mobile number is already registered. Please log in.' });
+    }
+
+    // Check if email exists
+    const emailExists = allUsers.find(u => u.email && u.email.toLowerCase().trim() === normalizedEmail);
+    if (emailExists) {
+      return res.status(400).json({ success: false, message: 'This email is already registered. Please log in.' });
     }
 
     // Verify OTP verification if verificationId provided
     let emailVerified = 0;
     let phoneVerified = 0;
 
-    const verifId = verificationId || emailVerificationId || phoneVerificationId;
-    if (verifId) {
-      const verif = await OtpDb.findById(verifId);
+    // Check primary combined verificationId
+    if (verificationId) {
+      const verif = await OtpDb.findById(verificationId);
       if (verif && verif.status === 'VERIFIED') {
         if (verif.email && verif.email === normalizedEmail) emailVerified = 1;
         if (verif.phone && verif.phone === normalizedPhone) phoneVerified = 1;
+      }
+    }
+
+    // Check separate emailVerificationId if needed
+    if (!emailVerified && emailVerificationId) {
+      const eVerif = await OtpDb.findById(emailVerificationId);
+      if (eVerif && eVerif.status === 'VERIFIED' && eVerif.email === normalizedEmail) {
+        emailVerified = 1;
+      }
+    }
+
+    // Check separate phoneVerificationId if needed
+    if (!phoneVerified && phoneVerificationId) {
+      const pVerif = await OtpDb.findById(phoneVerificationId);
+      if (pVerif && pVerif.status === 'VERIFIED' && pVerif.phone === normalizedPhone) {
+        phoneVerified = 1;
+      }
+    }
+
+    // Enforce OTP verification for farmer registration
+    if (!phoneVerified || !emailVerified) {
+      const missing = [];
+      if (!phoneVerified) missing.push('mobile number');
+      if (!emailVerified) missing.push('email');
+      return res.status(400).json({
+        success: false,
+        message: `Please verify your ${missing.join(' and ')} by entering the OTP code sent before registering.`
+      });
+    }
+
+    // Validate buyer-specific fields if role is buyer
+    if (role === 'buyer') {
+      if (!shopName || !shopName.trim()) {
+        return res.status(400).json({ success: false, message: 'Shop name is required for Buyer / Market Storekeeper.' });
+      }
+      if (!shopAddress || !shopAddress.trim()) {
+        return res.status(400).json({ success: false, message: 'Shop address is required for Buyer / Market Storekeeper.' });
       }
     }
 
@@ -53,32 +120,49 @@ export const register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Create user - Locked to 'farmer' role
+    const userRole = role === 'buyer' ? 'buyer' : 'farmer';
     const user = await UserDb.create({
       fullName,
       username,
       password: hashedPassword,
       phone: normalizedPhone || phone,
       email: normalizedEmail || email || '',
-      district,
+      district: district || shopLocation || 'Kottayam',
       language: language || 'en',
-      role: 'farmer',
+      role: userRole,
       status: 'active',
       emailVerified,
-      phoneVerified
+      phoneVerified,
+      shopName: userRole === 'buyer' ? shopName.trim() : null,
+      shopAddress: userRole === 'buyer' ? shopAddress.trim() : null,
+      shopLocation: userRole === 'buyer' ? (shopLocation || district || '').trim() : null,
+      onboardingCompleted: userRole === 'buyer' ? 1 : 0
     });
 
-    // Create corresponding Farmer record
-    const FarmerDb = getFarmerDb();
-    await FarmerDb.create({
-      userId: user.id || user._id.toString(),
-      farmerId: 'FMR-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
-      district: district || 'Kottayam',
-      farmSize: farmSize || '0',
-      primaryCrop: primaryCrop || '',
-      village: village || '',
-      queryHistory: []
-    });
+    if (userRole === 'buyer') {
+      const BuyerDb = getBuyerDb();
+      await BuyerDb.create({
+        userId: user.id || user._id.toString(),
+        shopName: shopName.trim(),
+        shopAddress: shopAddress.trim(),
+        shopLocation: (shopLocation || district || '').trim(),
+        contactNumber: normalizedPhone || phone,
+        email: normalizedEmail || email || '',
+        buyerName: fullName
+      });
+    } else {
+      // Create corresponding Farmer record
+      const FarmerDb = getFarmerDb();
+      await FarmerDb.create({
+        userId: user.id || user._id.toString(),
+        farmerId: 'FMR-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
+        district: district || 'Kottayam',
+        farmSize: farmSize || '0',
+        primaryCrop: primaryCrop || '',
+        village: village || '',
+        queryHistory: []
+      });
+    }
 
     const token = generateToken(user);
 
@@ -95,6 +179,9 @@ export const register = async (req, res) => {
         district: user.district,
         language: user.language,
         status: user.status,
+        shopName: user.shopName || '',
+        shopAddress: user.shopAddress || '',
+        shopLocation: user.shopLocation || user.district || '',
         emailVerified: Boolean(user.emailVerified),
         phoneVerified: Boolean(user.phoneVerified),
         onboardingCompleted: !!user.onboardingCompleted,
@@ -110,13 +197,17 @@ export const register = async (req, res) => {
 
 export const login = async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, email, password } = req.body;
+    const identifier = (username || email || '').trim();
 
     const UserDb = getUserDb();
-    let user = await UserDb.findOne({ username });
+    let user = await UserDb.findOne({ username: identifier });
+    if (!user) {
+      user = await UserDb.findOne({ email: identifier });
+    }
     if (!user) {
       // Allow logging in by phone number
-      user = await UserDb.findOne({ phone: username });
+      user = await UserDb.findOne({ phone: identifier });
     }
 
     if (!user) {
@@ -132,7 +223,7 @@ export const login = async (req, res) => {
     let isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       // Demo password fallback
-      const demoUsernames = ['hari_prasad', 'mathew_thomas', 'admin', 'anjali_menon', 'suresh_kumar', 'vedhu', 'vedhu_20', 'test_disease'];
+      const demoUsernames = ['buyer', 'hari_prasad', 'mathew_thomas', 'admin', 'anjali_menon', 'suresh_kumar', 'vedhu', 'vedhu_20', 'test_disease'];
       if (password === '123456' && demoUsernames.includes(user.username.toLowerCase())) {
         isMatch = true;
       }
@@ -141,6 +232,12 @@ export const login = async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({ success: false, message: 'Invalid Username or Password' });
     }
+
+    // Update real-time presence on login
+    const nowIso = new Date().toISOString();
+    user.lastActive = nowIso;
+    user.isOnline = true;
+    await UserDb.findByIdAndUpdate(user.id || user._id, { lastActive: nowIso, isOnline: true });
 
     const token = generateToken(user);
 
@@ -157,6 +254,11 @@ export const login = async (req, res) => {
         district: user.district,
         language: user.language,
         status: user.status,
+        isOnline: true,
+        lastActive: nowIso,
+        shopName: user.shopName || '',
+        shopAddress: user.shopAddress || '',
+        shopLocation: user.shopLocation || user.district || '',
         emailVerified: Boolean(user.emailVerified),
         phoneVerified: Boolean(user.phoneVerified),
         onboardingCompleted: !!user.onboardingCompleted,
@@ -191,6 +293,9 @@ export const getMe = async (req, res) => {
         district: user.district,
         language: user.language,
         status: user.status,
+        shopName: user.shopName || '',
+        shopAddress: user.shopAddress || '',
+        shopLocation: user.shopLocation || user.district || '',
         emailVerified: Boolean(user.emailVerified),
         phoneVerified: Boolean(user.phoneVerified),
         onboardingCompleted: !!user.onboardingCompleted,
@@ -282,6 +387,30 @@ export const updateProfile = async (req, res) => {
 export const sendOtp = async (req, res) => {
   try {
     const { email, phone, purpose = 'REGISTRATION', userId = null } = req.body;
+    const UserDb = getUserDb();
+
+    // If purpose is REGISTRATION, check if phone or email is already registered
+    if (purpose === 'REGISTRATION') {
+      const allUsers = await UserDb.find({});
+      if (phone) {
+        const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+        if (cleanPhone) {
+          const phoneExists = allUsers.find(u => u.phone && String(u.phone).replace(/\D/g, '').slice(-10) === cleanPhone);
+          if (phoneExists) {
+            return res.status(400).json({ success: false, message: 'This mobile number is already registered. Please log in.' });
+          }
+        }
+      }
+      if (email) {
+        const normEmail = OtpService.normalizeEmail(email);
+        if (normEmail) {
+          const emailExists = allUsers.find(u => u.email && u.email.toLowerCase().trim() === normEmail);
+          if (emailExists) {
+            return res.status(400).json({ success: false, message: 'This email is already registered. Please log in.' });
+          }
+        }
+      }
+    }
 
     const result = await OtpService.createAndSendOtp({
       email,
@@ -506,3 +635,39 @@ export const forgotPasswordReset = async (req, res) => {
     res.status(500).json({ success: false, message: 'Unable to reset password right now. Please try again.' });
   }
 };
+
+// Real-time Presence Heartbeat
+export const heartbeat = async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?._id;
+    if (userId) {
+      const UserDb = getUserDb();
+      const nowIso = new Date().toISOString();
+      await UserDb.findByIdAndUpdate(userId, {
+        lastActive: nowIso,
+        isOnline: true
+      });
+    }
+    res.status(200).json({ success: true, message: 'Heartbeat acknowledged' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// User Logout - marks session offline
+export const logout = async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?._id;
+    if (userId) {
+      const UserDb = getUserDb();
+      await UserDb.findByIdAndUpdate(userId, {
+        isOnline: false,
+        lastActive: new Date().toISOString()
+      });
+    }
+    res.status(200).json({ success: true, message: 'Logged out successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+

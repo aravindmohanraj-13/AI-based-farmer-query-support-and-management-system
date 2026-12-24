@@ -8,7 +8,10 @@ import {
   createCrop,
   updateCrop,
   deleteCrop,
-  expressInterest
+  expressInterest,
+  createCropOrder,
+  getSellerSales,
+  recordManualSale
 } from '../controllers/cropController.js';
 
 const router = express.Router();
@@ -29,11 +32,18 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 } // 5MB limit
 });
 
-// Public read routes (can browse without logging in, but interest/create needs auth)
+// Public read routes
 router.get('/', getCrops);
+
+// Seller & Order routes (Protected - MUST be declared before /:id)
+router.get('/seller/sales', protect, getSellerSales);
+router.post('/seller/record-sale', protect, recordManualSale);
+router.post('/orders', protect, createCropOrder);
+
+// Detail route
 router.get('/:id', getCropById);
 
-// Protected routes
+// Protected crop management routes
 router.use(protect);
 router.post('/', upload.single('image'), createCrop);
 router.put('/:id', upload.single('image'), updateCrop);

@@ -7,17 +7,20 @@ import {
   createScheme,
   updateScheme,
   deleteScheme,
-  deleteSchemeApplication
+  deleteSchemeApplication,
+  getSchemeRecommendations
 } from '../controllers/schemeController.js';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 router.get('/', protect, getAllSchemes);
-router.get('/:id', protect, getSchemeById);
-router.post('/apply', protect, applyScheme);
+router.get('/recommendations', protect, getSchemeRecommendations);
+router.post('/recommendations', protect, getSchemeRecommendations);
 router.get('/applications/my', protect, getMyApplications);
 router.delete('/applications/:id', protect, deleteSchemeApplication);
+router.post('/apply', protect, applyScheme);
+router.get('/:id', protect, getSchemeById);
 
 // Admin administrative operations
 router.post('/', protect, authorize('admin'), createScheme);

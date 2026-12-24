@@ -88,6 +88,10 @@ class EmailService {
         return { success: true, messageId: info.messageId, provider: 'smtp' };
       } catch (err) {
         console.error('❌ [EmailService:SMTP Error]:', err.message);
+        if (process.env.NODE_ENV !== 'production' || process.env.EMAIL_PROVIDER === 'development') {
+          console.log(`✉️ [EmailService:SMTP -> DevSimulation] Fallback simulation for ${formattedEmail}. OTP Code: ${otp}`);
+          return { success: true, messageId: 'smtp_simulated_' + Date.now(), provider: 'smtp_simulation' };
+        }
         return { success: false, error: 'Unable to deliver email via SMTP. Please try again later.' };
       }
     }

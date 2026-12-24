@@ -64,6 +64,52 @@ export default function Reminders() {
     sugarcane: '🎋'
   };
 
+  const [toastNotification, setToastNotification] = useState(null);
+
+  const playNotificationChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.45);
+    } catch (e) {
+      console.warn('Audio chime warning:', e);
+    }
+  };
+
+  const triggerBrowserNotification = (title, body) => {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      try {
+        new Notification(title, {
+          body,
+          icon: '/favicon.svg'
+        });
+      } catch (e) {
+        console.warn('Browser notification error:', e);
+      }
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then(permission => {
+        if (permission === 'granted') {
+          new Notification(title, {
+            body,
+            icon: '/favicon.svg'
+          });
+        }
+      });
+    }
+  };
+
   const fetchReminders = async () => {
     if (!token) return;
     try {
@@ -93,18 +139,36 @@ export default function Reminders() {
   }, [token]);
 
   const checkAndTriggerNotifications = (list) => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todayTasks = list.filter(r => (r.date || '').split('T')[0] === todayStr);
+
+    if (todayTasks.length > 0 && !sessionStorage.getItem('agri_reminded_today')) {
+      sessionStorage.setItem('agri_reminded_today', '1');
+      playNotificationChime();
+      const first = todayTasks[0];
+      const title = '🚨 AgriSaarthi: Task Due Today!';
+      const body = `${first.crop} — ${first.task}`;
+      triggerBrowserNotification(title, body);
+      setToastNotification({
+        show: true,
+        title,
+        body,
+        isDueToday: true,
+        crop: first.crop,
+        task: first.task,
+        date: todayStr
+      });
+      setTimeout(() => setToastNotification(null), 7000);
+    }
+
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
-    const todayStr = new Date().toISOString().split('T')[0];
     list.forEach(r => {
-      if (r.date === todayStr && !r.triggered) {
-        new Notification(`AgriSaarthi: Task Due Today!`, {
-          body: `${r.crop} - ${r.task}`,
-          icon: '/favicon.svg'
-        });
-        
+      const rDate = (r.date || '').split('T')[0];
+      if (rDate === todayStr && !r.triggered) {
+        triggerBrowserNotification('AgriSaarthi: Task Due Today!', `${r.crop} - ${r.task}`);
         api.triggerReminder(r.id, token).then(() => {
-          fetchReminders();
+          window.dispatchEvent(new Event('remindersUpdated'));
         }).catch(err => console.error(err));
       }
     });
@@ -119,6 +183,35 @@ export default function Reminders() {
       if (res.success) {
         setTask('');
         fetchReminders();
+
+        // 1. Determine if due today or scheduled
+        const todayStr = new Date().toISOString().split('T')[0];
+        const isToday = date === todayStr;
+        const title = isToday ? '🚨 AgriSaarthi: Task Due Today!' : '🔔 AgriSaarthi: Reminder Set!';
+        const body = `${crop} — ${task} (${isToday ? 'Due Today' : `Scheduled for ${date}`})`;
+
+        // 2. Play audible sound chime
+        playNotificationChime();
+
+        // 3. Trigger native desktop browser notification
+        triggerBrowserNotification(title, body);
+
+        // 4. Show on-screen floating notification banner
+        setToastNotification({
+          show: true,
+          title,
+          body,
+          isDueToday: isToday,
+          crop,
+          task,
+          date
+        });
+        setTimeout(() => {
+          setToastNotification(null);
+        }, 7000);
+
+        // 5. Instantly notify header navbar bell
+        window.dispatchEvent(new Event('remindersUpdated'));
       }
     } catch (error) {
       console.error('Error adding reminder:', error);
@@ -130,6 +223,7 @@ export default function Reminders() {
       const res = await api.deleteReminder(id, token);
       if (res.success) {
         fetchReminders();
+        window.dispatchEvent(new Event('remindersUpdated'));
       }
     } catch (error) {
       console.error('Error deleting reminder:', error);
@@ -143,7 +237,38 @@ export default function Reminders() {
   const totalPages = Math.ceil(reminders.length / itemsPerPage);
 
   return (
-    <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full">
+    <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full relative">
+      
+      {/* Floating Notification Toast */}
+      {toastNotification && (
+        <div className="fixed top-20 right-6 z-50 p-4 rounded-2xl bg-[#1B4332] text-white shadow-2xl border-2 border-emerald-400 flex items-start gap-3.5 max-w-sm animate-bounce-short transition">
+          <div className={`p-2.5 rounded-xl ${toastNotification.isDueToday ? 'bg-amber-500 animate-pulse' : 'bg-emerald-600'} shrink-0 shadow-md`}>
+            <Bell className="w-5 h-5 text-white" />
+          </div>
+          <div className="flex-1">
+            <div className="flex items-center justify-between">
+              <span className={`text-[11px] font-black uppercase tracking-wider ${toastNotification.isDueToday ? 'text-amber-300' : 'text-emerald-300'}`}>
+                {toastNotification.title}
+              </span>
+              <button 
+                onClick={() => setToastNotification(null)} 
+                className="text-white/60 hover:text-white text-xs cursor-pointer ml-2 p-1"
+                title="Dismiss"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-sm font-extrabold text-white mt-1 leading-snug">
+              {cropEmojis[toastNotification.crop?.toLowerCase()] || '🌱'} {toastNotification.crop} — {toastNotification.task}
+            </p>
+            <div className="flex items-center gap-2 mt-1.5 text-[10px] font-mono text-emerald-200/90">
+              <span className="px-2 py-0.5 rounded-md bg-white/10 font-bold">
+                {toastNotification.isDueToday ? '⚡ Due Today' : `📅 Date: ${toastNotification.date}`}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
       
       {/* Title */}
       <div className="flex flex-col gap-1.5">

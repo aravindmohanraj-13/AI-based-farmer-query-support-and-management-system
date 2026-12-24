@@ -16,6 +16,7 @@ import { getUserDb } from './models/User.js';
 import { getExpertDb } from './models/Expert.js';
 import { getFarmerDb } from './models/Farmer.js';
 import { getAdminDb } from './models/Admin.js';
+import { getBuyerDb } from './models/Buyer.js';
 import { getKnowledgeBaseDb } from './models/KnowledgeBase.js';
 import AIService from './services/AIService.js';
 import adminRoutes from './routes/adminRoutes.js';
@@ -31,6 +32,10 @@ import forumRoutes from './routes/forumRoutes.js';
 import schemeRoutes from './routes/schemeRoutes.js';
 import farmRecordRoutes from './routes/farmRecordRoutes.js';
 import feedbackRoutes from './routes/feedbackRoutes.js';
+import seedRoutes from './routes/seedRoutes.js';
+import { getEmergencyAlerts } from './controllers/adminController.js';
+import swaggerUi from 'swagger-ui-express';
+import { swaggerSpec } from './config/swagger.js';
 import fs from 'fs';
 
 const app = express();
@@ -40,6 +45,20 @@ const PORT = process.env.PORT || 5001;
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+
+// Swagger OpenAPI Documentation
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+  customSiteTitle: 'AgriSaarthi AI — API Documentation',
+  customCss: `
+    .swagger-ui .topbar { background-color: #1B4332; border-bottom: 2px solid #2E7D32; }
+    .swagger-ui .topbar .topbar-wrapper .link { content: url('https://cdn-icons-png.flaticon.com/512/628/628283.png'); height: 38px; }
+  `
+}));
+app.get('/api-docs.json', (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.json(swaggerSpec);
+});
+app.get('/swagger', (req, res) => res.redirect('/api-docs'));
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -57,7 +76,9 @@ app.use('/api/forum', forumRoutes);
 app.use('/api/schemes', schemeRoutes);
 app.use('/api/farm-records', farmRecordRoutes);
 app.use('/api/feedbacks', feedbackRoutes);
+app.use('/api/seeds', seedRoutes);
 app.use('/api', multimodalRoutes);
+app.get('/api/emergency-alerts', getEmergencyAlerts);
 
 // Ensure uploads folder exists and serve it statically
 if (!fs.existsSync('uploads')) {
@@ -152,6 +173,36 @@ const seedDatabase = async () => {
       role: 'admin',
       status: 'active',
       profileImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'
+    });
+
+    const buyer = await UserDb.create({
+      fullName: 'Anand Varma (FreshMart)',
+      username: 'buyer',
+      password: passwordHashFarmer,
+      district: 'Kottayam',
+      language: 'en',
+      phone: '9447123450',
+      email: 'buyer@agrisaarthi.org',
+      role: 'buyer',
+      status: 'active',
+      profileImage: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=150&q=80',
+      shopName: 'FreshMart Organics & Wholesale',
+      shopAddress: 'Baker Junction, Kottayam 686001',
+      shopLocation: 'Kottayam',
+      emailVerified: 1,
+      phoneVerified: 1,
+      onboardingCompleted: true
+    });
+
+    const BuyerDb = getBuyerDb();
+    await BuyerDb.create({
+      userId: buyer.id || buyer._id.toString(),
+      shopName: 'FreshMart Organics & Wholesale',
+      shopAddress: 'Baker Junction, Kottayam 686001',
+      shopLocation: 'Kottayam',
+      contactNumber: '9447123450',
+      email: 'buyer@agrisaarthi.org',
+      buyerName: 'Anand Varma'
     });
 
     // 2. Create Expert Profiles

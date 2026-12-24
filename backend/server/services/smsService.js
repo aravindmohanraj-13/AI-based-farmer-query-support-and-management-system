@@ -93,10 +93,18 @@ class SmsService {
           return { success: true, messageId: response.data.request_id || 'fast2sms_ok', provider: 'fast2sms' };
         } else {
           console.error('❌ [SmsService:Fast2SMS Error]:', response.data?.message);
+          if (process.env.NODE_ENV !== 'production' || process.env.SMS_PROVIDER === 'development') {
+            console.log(`📱 [SmsService:Fast2SMS -> DevSimulation] Fallback simulation for ${formattedPhone}. OTP Code: ${otp}`);
+            return { success: true, messageId: 'fast2sms_simulated_' + Date.now(), provider: 'fast2sms_simulation' };
+          }
           return { success: false, error: 'Fast2SMS delivery was rejected by gateway.' };
         }
       } catch (err) {
         console.error('❌ [SmsService:Fast2SMS Error]:', err.response?.data?.message || err.message);
+        if (process.env.NODE_ENV !== 'production' || process.env.SMS_PROVIDER === 'development') {
+          console.log(`📱 [SmsService:Fast2SMS -> DevSimulation] Fallback simulation for ${formattedPhone}. OTP Code: ${otp}`);
+          return { success: true, messageId: 'fast2sms_simulated_' + Date.now(), provider: 'fast2sms_simulation' };
+        }
         return { success: false, error: 'Unable to deliver SMS via Fast2SMS. Please try again later.' };
       }
     }

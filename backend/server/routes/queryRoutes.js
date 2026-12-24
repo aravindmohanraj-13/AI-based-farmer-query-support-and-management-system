@@ -6,6 +6,8 @@ import {
   getExpertQueries,
   getQueryBrief,
   resolveQuery,
+  generateExpertDraft,
+  saveExpertNotes,
   escalateQuery,
   submitFeedback,
   getExpertLeaderboard,
@@ -26,6 +28,10 @@ router.get('/stats', protect, getQueryStats);
 router.get('/expert', protect, authorize('expert', 'admin'), getExpertQueries);
 router.get('/brief/:id', protect, authorize('expert', 'admin'), getQueryBrief);
 router.put('/resolve/:id', protect, authorize('expert', 'admin'), resolveQuery);
+router.post('/:id/expert-response', protect, authorize('expert', 'admin'), resolveQuery);
+router.post('/:id/response', protect, authorize('expert', 'admin'), resolveQuery);
+router.post('/:id/ai-draft', protect, authorize('expert', 'admin'), generateExpertDraft);
+router.put('/:id/notes', protect, authorize('expert', 'admin'), saveExpertNotes);
 router.put('/escalate/:id', protect, authorize('expert', 'admin'), escalateQuery);
 router.put('/feedback/:id', protect, submitFeedback);
 router.get('/leaderboard', protect, getExpertLeaderboard);

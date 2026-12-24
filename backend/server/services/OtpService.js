@@ -200,6 +200,19 @@ class OtpService {
     const expiresAt = new Date(now + this.otpExpiryMs);
     const verificationId = 'v_' + crypto.randomBytes(16).toString('hex');
 
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`\n================================================================`);
+      console.log(`🔐 [OtpService:DevConsole] OTP Code: ${plainOtp}`);
+      console.log(`   Verification ID   : ${verificationId}`);
+      console.log(`   Recipient Email   : ${normalizedEmail || 'N/A'}`);
+      console.log(`   Recipient Phone   : ${normalizedPhone || 'N/A'}`);
+      console.log(`   Purpose           : ${purpose}`);
+      console.log(`================================================================\n`);
+    }
+
+    if (!this._devOtps) this._devOtps = new Map();
+    this._devOtps.set(verificationId, plainOtp);
+
     // 4. Dispatch OTP to Providers (Email and/or Phone)
     let emailSent = false;
     let smsSent = false;
@@ -436,7 +449,8 @@ class OtpService {
       smsSent: Boolean(verification.sms_sent),
       status: isExpired && verification.status === 'PENDING' ? 'EXPIRED' : verification.status,
       verified: verification.status === 'VERIFIED',
-      expiresAt: verification.expires_at
+      expiresAt: verification.expires_at,
+      devOtp: process.env.NODE_ENV !== 'production' ? this._devOtps?.get(verificationId) : undefined
     };
   }
 }

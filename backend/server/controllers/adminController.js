@@ -3,6 +3,7 @@ import { getUserDb } from '../models/User.js';
 import { getExpertDb } from '../models/Expert.js';
 import { getFarmerDb } from '../models/Farmer.js';
 import { getQueryDb } from '../models/Query.js';
+import { localDb } from '../config/localDb.js';
 
 // Expert Management
 export const getExperts = async (req, res) => {
@@ -12,10 +13,17 @@ export const getExperts = async (req, res) => {
 
     const users = await UserDb.find({ role: 'expert' });
     const profiles = await ExpertDb.find({});
+    const now = Date.now();
 
     const experts = users.map(user => {
       const uId = user.id || user._id.toString();
       const profile = profiles.find(p => p.userId === uId) || {};
+
+      // Real-time presence: Only online if expert has an active session (active within last 10 mins)
+      const lastActiveTime = user.lastActive ? new Date(user.lastActive).getTime() : 0;
+      const isRecentlyActive = (now - lastActiveTime) <= (10 * 60 * 1000);
+      const isOnline = Boolean(user.isOnline && isRecentlyActive);
+
       return {
         id: uId,
         fullName: user.fullName,
@@ -24,7 +32,10 @@ export const getExperts = async (req, res) => {
         email: user.email,
         district: user.district,
         language: user.language,
-        status: user.status,
+        status: user.status, // Account status: 'active' | 'blocked'
+        isOnline,
+        presence: isOnline ? 'online' : 'offline',
+        lastActive: user.lastActive || null,
         specialization: profile.specialization || '',
         experience: profile.experience || '',
         availability: profile.availability !== undefined ? profile.availability : true,
@@ -211,6 +222,7 @@ export const getFarmers = async (req, res) => {
       const profile = profiles.find(p => p.userId === uId) || {};
       return {
         id: uId,
+        farmerId: profile.farmerId || 'FMR-' + uId.substring(0, 6).toUpperCase(),
         fullName: user.fullName,
         username: user.username,
         phone: user.phone,
@@ -221,6 +233,9 @@ export const getFarmers = async (req, res) => {
         farmSize: profile.farmSize || '0',
         primaryCrop: profile.primaryCrop || '',
         village: profile.village || '',
+        soilType: profile.soilType || 'Loamy',
+        irrigationType: profile.irrigationType || 'Well',
+        farmingExperience: profile.farmingExperience || '0',
         queryHistory: profile.queryHistory || []
       };
     });
@@ -303,6 +318,112 @@ export const addFarmer = async (req, res) => {
     });
   } catch (error) {
     console.error('addFarmer error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateFarmer = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      fullName,
+      phone,
+      email,
+      district,
+      language,
+      farmSize,
+      primaryCrop,
+      village,
+      soilType,
+      irrigationType,
+      farmingExperience,
+      status
+    } = req.body;
+
+    const UserDb = getUserDb();
+    const FarmerDb = getFarmerDb();
+
+    let user = await UserDb.findById(id);
+    let farmerProfile = await FarmerDb.findOne({ userId: id });
+
+    // Fallback: If id is profile id or farmerId
+    if (!user) {
+      farmerProfile = await FarmerDb.findById(id) || await FarmerDb.findOne({ farmerId: id });
+      if (farmerProfile) {
+        user = await UserDb.findById(farmerProfile.userId);
+      }
+    }
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Farmer account not found' });
+    }
+
+    const userId = user.id || user._id.toString();
+
+    // 1. Update User Record (Preserve existing credentials and account ID)
+    const userUpdates = {};
+    if (fullName !== undefined) userUpdates.fullName = fullName.trim();
+    if (phone !== undefined) userUpdates.phone = phone.trim();
+    if (email !== undefined) userUpdates.email = email.trim();
+    if (district !== undefined) userUpdates.district = district.trim();
+    if (language !== undefined) userUpdates.language = language.trim();
+    if (status !== undefined) userUpdates.status = status;
+
+    if (Object.keys(userUpdates).length > 0) {
+      await UserDb.findByIdAndUpdate(userId, userUpdates);
+    }
+
+    // 2. Update Farmer Profile (Strictly PRESERVE existing farmerId - NO duplicates)
+    if (!farmerProfile) {
+      farmerProfile = await FarmerDb.findOne({ userId });
+    }
+
+    const profileUpdates = {
+      district: district ? district.trim() : (farmerProfile ? farmerProfile.district : user.district),
+      farmSize: farmSize !== undefined ? String(farmSize).trim() : (farmerProfile ? farmerProfile.farmSize : '0'),
+      primaryCrop: primaryCrop !== undefined ? primaryCrop.trim() : (farmerProfile ? farmerProfile.primaryCrop : ''),
+      village: village !== undefined ? village.trim() : (farmerProfile ? farmerProfile.village : ''),
+      soilType: soilType !== undefined ? soilType.trim() : (farmerProfile ? farmerProfile.soilType : 'Loamy'),
+      irrigationType: irrigationType !== undefined ? irrigationType.trim() : (farmerProfile ? farmerProfile.irrigationType : 'Well'),
+      farmingExperience: farmingExperience !== undefined ? String(farmingExperience).trim() : (farmerProfile ? farmerProfile.farmingExperience : '0')
+    };
+
+    if (farmerProfile) {
+      await FarmerDb.findByIdAndUpdate(farmerProfile.id, profileUpdates);
+    } else {
+      await FarmerDb.create({
+        userId,
+        farmerId: 'FMR-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
+        ...profileUpdates
+      });
+    }
+
+    const updatedUser = await UserDb.findById(userId);
+    const updatedProfile = await FarmerDb.findOne({ userId });
+
+    res.status(200).json({
+      success: true,
+      message: 'Farmer information updated successfully without duplicate creation',
+      data: {
+        id: userId,
+        farmerId: updatedProfile?.farmerId,
+        fullName: updatedUser.fullName,
+        username: updatedUser.username,
+        phone: updatedUser.phone,
+        email: updatedUser.email,
+        district: updatedUser.district,
+        language: updatedUser.language,
+        status: updatedUser.status,
+        farmSize: updatedProfile?.farmSize,
+        primaryCrop: updatedProfile?.primaryCrop,
+        village: updatedProfile?.village,
+        soilType: updatedProfile?.soilType,
+        irrigationType: updatedProfile?.irrigationType,
+        farmingExperience: updatedProfile?.farmingExperience
+      }
+    });
+  } catch (error) {
+    console.error('updateFarmer error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -453,4 +574,66 @@ export const getRoutingStats = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// Emergency District Notifications
+export const broadcastEmergencyAlert = async (req, res) => {
+  try {
+    const { title, district, severity, message, affectedCrops } = req.body;
+    if (!title || !district || !message) {
+      return res.status(400).json({ success: false, message: 'Title, district, and message are required.' });
+    }
+
+    const alertCode = 'EMG-' + Math.floor(100000 + Math.random() * 900000);
+    const newAlert = await localDb.emergency_alerts.create({
+      alertCode,
+      title: title.trim(),
+      district: district.trim(),
+      severity: severity || 'Critical Alert',
+      message: message.trim(),
+      affectedCrops: affectedCrops ? affectedCrops.trim() : 'All Crops',
+      sentBy: req.user?.fullName || req.user?.username || 'AgriSaarthi Emergency Control Room',
+      createdAt: new Date().toISOString(),
+      active: true
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Emergency alert broadcasted successfully to ${district} district farmers.`,
+      data: newAlert
+    });
+  } catch (error) {
+    console.error('broadcastEmergencyAlert error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getEmergencyAlerts = async (req, res) => {
+  try {
+    const { district } = req.query;
+    let alerts = await localDb.emergency_alerts.find({});
+    alerts = alerts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    if (district && district !== 'All' && district !== 'All Districts') {
+      alerts = alerts.filter(a =>
+        a.district === 'All Districts' ||
+        (a.district && a.district.toLowerCase() === district.toLowerCase())
+      );
+    }
+    res.status(200).json({ success: true, count: alerts.length, data: alerts });
+  } catch (error) {
+    console.error('getEmergencyAlerts error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteEmergencyAlert = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await localDb.emergency_alerts.deleteOne({ id });
+    res.status(200).json({ success: true, message: 'Emergency alert removed successfully' });
+  } catch (error) {
+    console.error('deleteEmergencyAlert error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 

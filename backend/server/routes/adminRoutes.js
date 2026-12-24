@@ -4,9 +4,10 @@ import path from 'path';
 import { protect, authorize } from '../middleware/authMiddleware.js';
 import {
   getExperts, addExpert, updateExpert, deleteExpert, resetExpertPassword, toggleExpertStatus,
-  getFarmers, toggleFarmerStatus, addFarmer,
+  getFarmers, toggleFarmerStatus, addFarmer, updateFarmer,
   getAllQueries, reassignQuery,
-  uploadFile, getRoutingStats
+  uploadFile, getRoutingStats,
+  broadcastEmergencyAlert, getEmergencyAlerts, deleteEmergencyAlert
 } from '../controllers/adminController.js';
 
 const router = express.Router();
@@ -42,6 +43,7 @@ router.put('/experts/:id/status', toggleExpertStatus);
 // Farmer endpoints
 router.get('/farmers', getFarmers);
 router.post('/farmers', addFarmer);
+router.put('/farmers/:id', updateFarmer);
 router.put('/farmers/:id/status', toggleFarmerStatus);
 
 // Query endpoints
@@ -50,6 +52,11 @@ router.put('/queries/:id/reassign', reassignQuery);
 
 // Routing stats
 router.get('/routing-stats', getRoutingStats);
+
+// Emergency alerts
+router.get('/emergency-alerts', getEmergencyAlerts);
+router.post('/emergency-alerts', broadcastEmergencyAlert);
+router.delete('/emergency-alerts/:id', deleteEmergencyAlert);
 
 // File Upload endpoint
 router.post('/upload', upload.single('file'), uploadFile);

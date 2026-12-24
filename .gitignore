@@ -1,9 +1,13 @@
 # Dependencies
 node_modules/
 **/node_modules/
-backend/ai/venv/
-backend/ai/__pycache__/
-*.pyc
+venv/
+.venv/
+**/venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
 
 # Environment Files & Secrets (Never commit secrets)
 .env
@@ -12,11 +16,19 @@ backend/ai/__pycache__/
 **/.env
 **/.env.*
 !**/.env.example
+*.pem
+*.key
+*.p12
+*.jks
 
 # Build outputs
 dist/
+**/dist/
 build/
+**/build/
 target/
+**/target/
+out/
 *.jar
 *.war
 
@@ -28,10 +40,13 @@ maven.zip
 # Database & Runtime Data
 mysql_data/
 uploads/
+backend/database/
 
-# Logs & Crash Dumps
+# Logs & Crash Dumps & Temp Files
 logs/
 *.log
+*.tmp
+*.temp
 hs_err_pid*
 replay_pid*
 
@@ -43,6 +58,9 @@ backend/server/scratch/
 .idea/
 .settings/
 .project
+.classpath
+.factorypath
+*.iml
 .DS_Store
 *.suo
 Thumbs.db

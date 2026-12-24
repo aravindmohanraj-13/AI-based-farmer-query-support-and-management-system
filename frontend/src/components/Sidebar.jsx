@@ -85,6 +85,7 @@ export default function Sidebar() {
     if (!user) return '/app';
     if (user.role === 'admin') return '/admin';
     if (user.role === 'expert') return '/expert';
+    if (user.role === 'buyer') return '/buyer-dashboard';
     return '/farmer';
   };
 
@@ -97,6 +98,7 @@ export default function Sidebar() {
         { to: '/expert/chat', label: 'Chat with Farmers', icon: MessageSquare },
         { to: '/expert/analytics', label: 'Analytics', icon: BarChart3 },
         { to: '/expert/notifications', label: 'Notifications', icon: Bell },
+        { to: '/feedback', label: 'Feedback', icon: MessageSquare },
         { to: '/profile', label: 'Profile', icon: User }
       ];
     } else if (user.role === 'admin') {
@@ -105,14 +107,25 @@ export default function Sidebar() {
         { to: '/admin/farmers', label: 'Farmer Management', icon: Users },
         { to: '/admin/experts', label: 'Expert Management', icon: UserCog },
         { to: '/admin/queries', label: 'Query Management', icon: MessageSquareMore },
+        { to: '/admin/knowledge-gaps', label: 'Knowledge Gaps & ML', icon: Database },
+        { to: '/seeds', label: 'Seed Availability', icon: Sprout },
         { to: '/admin/feedbacks', label: 'User Feedback', icon: MessageSquare },
         { to: '/profile', label: 'Profile Settings', icon: User }
+      ];
+    } else if (user.role === 'buyer') {
+      return [
+        { to: '/buyer-dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+        { to: '/prices', label: 'Price Tracker', icon: TrendingUp },
+        { to: '/feedback', label: 'Feedback', icon: MessageSquare },
+        { to: '/profile', label: 'Profile', icon: User }
       ];
     } else {
       return [
         { to: '/farmer', label: 'Dashboard', icon: LayoutDashboard, exact: true },
         { to: '/advisory', label: 'AI Advisory', icon: HelpCircle, exact: true },
-        { to: '/history', label: 'Query History', icon: History },
+        { to: '/history', label: 'Advisory History', icon: History },
+        { to: '/seeds', label: 'Seed Availability', icon: Sprout },
+        { to: '/crop-recommendation', label: 'Crop Recommendation', icon: Leaf },
         { to: '/weather', label: 'Weather Forecast', icon: CloudRain },
         { to: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
         { to: '/prices', label: 'Price Tracker', icon: TrendingUp },
@@ -120,6 +133,7 @@ export default function Sidebar() {
         { to: '/reminders', label: 'Reminders', icon: Calendar },
         { to: '/farmer/chat', label: 'Chat with Expert', icon: MessageSquareMore },
         { to: '/farmer/notifications', label: 'Notifications', icon: Bell },
+        { to: '/feedback', label: 'Feedback', icon: MessageSquare },
         { to: '/profile', label: 'Profile', icon: User }
       ];
     }
@@ -129,9 +143,14 @@ export default function Sidebar() {
 
   const getTranslatedLabel = (label) => {
     const enLabels = {
-      'Dashboard': user.role === 'expert' ? 'Dashboard' : user.role === 'farmer' ? 'Farmer Portal' : 'Admin Portal',
+      'Dashboard': user.role === 'expert' ? 'Dashboard' : user.role === 'farmer' ? 'Farmer Portal' : user.role === 'buyer' ? 'Buyer Dashboard' : 'Admin Portal',
       'AI Advisory': 'AI Advisory',
       'Query History': 'Query History',
+      'Advisory History': 'Advisory History',
+      'Seed Availability': 'Seed Availability',
+      'Seed Management': 'Seed Management',
+      'Expert AI Assistant': 'Expert AI Assistant',
+      'Assigned Queries': 'Assigned Queries',
       'Crop Recommendation': 'Crop Recommendation',
       'Disease Detection': 'Disease Control',
       'Weather Forecast': 'Weather Forecast',
@@ -148,6 +167,7 @@ export default function Sidebar() {
       'Query Management': 'Query Management',
       'User Feedback': 'User Feedback',
       'Knowledge Base': 'Knowledge Base',
+      'Knowledge Gaps & ML': 'Knowledge Gaps & ML',
       'Analytics & Reports': 'Analytics & Reports',
       'Notifications': 'Notifications',
       'System Settings': 'System Settings',
@@ -157,13 +177,19 @@ export default function Sidebar() {
       'Crop Recommendations': 'Crop Recommendations',
       'Chat with Farmers': 'Chat with Farmers',
       'Chat with Expert': 'Chat with Expert',
-      'Analytics': 'Analytics'
+      'Analytics': 'Analytics',
+      'Feedback': 'Feedback & Suggestions'
     };
 
     const mlLabels = {
       'Dashboard': user.role === 'expert' ? 'ഡാഷ്‌ബോർഡ്' : user.role === 'farmer' ? 'കർഷക പോർട്ടൽ' : 'അഡ്മിൻ പോർട്ടൽ',
       'AI Advisory': 'AI ഉപദേശം',
       'Query History': 'ഉപദേശ ചരിത്രം',
+      'Advisory History': 'ഉപദേശ ചരിത്രം',
+      'Seed Availability': 'വിത്ത് ലഭ്യത',
+      'Seed Management': 'വിത്ത് മാനേജ്‌മെന്റ്',
+      'Expert AI Assistant': 'വിദഗ്ദ്ധ AI അസിസ്റ്റന്റ്',
+      'Assigned Queries': 'അസൈൻ ചെയ്ത ചോദ്യങ്ങൾ',
       'Crop Recommendation': 'വിള നിർദ്ദേശം',
       'Disease Detection': 'രോഗനിർണ്ണയം',
       'Weather Forecast': 'കാലാവസ്ഥ പ്രവചനം',
@@ -178,6 +204,7 @@ export default function Sidebar() {
       'Farmer Management': 'കർഷക മാനേജ്‌മെന്റ്',
       'Expert Management': 'വിദഗ്ദ്ധ മാനേജ്‌മെന്റ്',
       'Query Management': 'ചോദ്യ മാനേജ്‌മെന്റ്',
+      'Knowledge Gaps & ML': 'വിവര വിടവുകൾ & ML',
       'User Feedback': 'ഫീഡ്‌ബാക്ക്',
       'Knowledge Base': 'വിവര ശേഖരം',
       'Analytics & Reports': 'വിശകലനവും റിപ്പോർട്ടുകളും',
@@ -189,7 +216,8 @@ export default function Sidebar() {
       'Crop Recommendations': 'വിള നിർദ്ദേശങ്ങൾ',
       'Chat with Farmers': 'കർഷകരുമായി ചാറ്റ്',
       'Chat with Expert': 'വിദഗ്ദ്ധനുമായി ചാറ്റ്',
-      'Analytics': 'വിശകലനം'
+      'Analytics': 'വിശകലനം',
+      'Feedback': 'ഫീഡ്‌ബാക്ക്'
     };
 
     const taLabels = {
@@ -221,7 +249,8 @@ export default function Sidebar() {
       'Crop Recommendations': 'பயிர் பரிந்துரைகள்',
       'Chat with Farmers': 'விவசாயிகளுடன் அரட்டை',
       'Chat with Expert': 'நிபுணருடன் அரட்டை',
-      'Analytics': 'பகுப்பாய்வு'
+      'Analytics': 'பகுப்பாய்வு',
+      'Feedback': 'கருத்து & பரிந்துரைகள்'
     };
 
     const teLabels = {
@@ -247,7 +276,8 @@ export default function Sidebar() {
       'Notifications': 'నోటిఫికేషన్లు',
       'Chat with Farmers': 'రైతులతో చాట్',
       'Chat with Expert': 'నిపుణుడితో చాట్',
-      'Analytics': 'విశ్లేషణ'
+      'Analytics': 'విశ్లేషణ',
+      'Feedback': 'అభిప్రాయం & సూచనలు'
     };
 
     const hiLabels = {
@@ -273,7 +303,8 @@ export default function Sidebar() {
       'Notifications': 'अधिसूचनाएं',
       'Chat with Farmers': 'किसानों से बातचीत',
       'Chat with Expert': 'विशेषज्ञ से बातचीत',
-      'Analytics': 'विश्लेषण'
+      'Analytics': 'विश्लेषण',
+      'Feedback': 'प्रतिक्रिया और सुझाव'
     };
 
     const knLabels = {
@@ -299,7 +330,8 @@ export default function Sidebar() {
       'Notifications': 'ಅಧಿಸೂಚನೆಗಳು',
       'Chat with Farmers': 'ರೈತರೊಂದಿಗೆ ಚಾಟ್',
       'Chat with Expert': 'ತಜ್ಞರೊಂದಿಗೆ ಚಾಟ್',
-      'Analytics': 'ವಿಶ್ಲೇಷಣೆ'
+      'Analytics': 'ವಿಶ್ಲೇಷಣೆ',
+      'Feedback': 'ಪ್ರತಿಕ್ರಿಯೆ ಮತ್ತು ಸಲಹೆಗಳು'
     };
 
     const currentLabels = locale === 'ml' ? mlLabels : locale === 'ta' ? taLabels : locale === 'te' ? teLabels : locale === 'hi' ? hiLabels : locale === 'kn' ? knLabels : enLabels;

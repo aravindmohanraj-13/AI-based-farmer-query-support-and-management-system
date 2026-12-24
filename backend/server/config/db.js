@@ -2,6 +2,7 @@ import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
 import { localDb } from './localDb.js';
 import { defaultGovernmentSchemes } from '../data/defaultSchemes.js';
+import { defaultSeeds } from '../data/defaultSeeds.js';
 
 dotenv.config();
 
@@ -165,6 +166,8 @@ const initializeTables = async () => {
       sellerName VARCHAR(255) NOT NULL,
       cropName VARCHAR(255) NOT NULL,
       quantity VARCHAR(255) NOT NULL,
+      soldQuantity FLOAT DEFAULT 0,
+      initialQuantity VARCHAR(255) DEFAULT NULL,
       price FLOAT NOT NULL,
       unit VARCHAR(50) NOT NULL,
       location VARCHAR(255) NOT NULL,
@@ -173,8 +176,32 @@ const initializeTables = async () => {
       description TEXT DEFAULT NULL,
       image VARCHAR(255) DEFAULT '',
       buyerInterest TEXT DEFAULT NULL,
+      status VARCHAR(50) DEFAULT 'available',
       createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`,
+    // Crop Orders table
+    `CREATE TABLE IF NOT EXISTS crop_orders (
+      id VARCHAR(50) PRIMARY KEY,
+      cropId VARCHAR(50) NOT NULL,
+      cropName VARCHAR(255) NOT NULL,
+      sellerId VARCHAR(255) NOT NULL,
+      sellerName VARCHAR(255) NOT NULL,
+      buyerId VARCHAR(255) DEFAULT '',
+      buyerName VARCHAR(255) NOT NULL,
+      buyerPhone VARCHAR(50) NOT NULL,
+      buyerAddress VARCHAR(255) DEFAULT '',
+      quantitySold FLOAT NOT NULL,
+      unit VARCHAR(50) DEFAULT 'kg',
+      pricePerUnit FLOAT NOT NULL,
+      totalRevenue FLOAT NOT NULL,
+      orderStatus VARCHAR(50) DEFAULT 'CONFIRMED',
+      paymentStatus VARCHAR(50) DEFAULT 'PAID',
+      notes TEXT DEFAULT NULL,
+      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )`,
     // Expert Cases table
     `CREATE TABLE IF NOT EXISTS expert_cases (
@@ -324,6 +351,42 @@ const initializeTables = async () => {
       resolution TEXT DEFAULT NULL,
       createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`,
+    // Buyers table
+    `CREATE TABLE IF NOT EXISTS buyers (
+      id VARCHAR(50) PRIMARY KEY,
+      userId VARCHAR(50) NOT NULL,
+      shopName VARCHAR(255) NOT NULL,
+      shopAddress TEXT NOT NULL,
+      shopLocation VARCHAR(255) DEFAULT '',
+      contactNumber VARCHAR(50) NOT NULL,
+      email VARCHAR(255) DEFAULT '',
+      buyerName VARCHAR(255) NOT NULL,
+      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`,
+    // Seeds table
+    `CREATE TABLE IF NOT EXISTS seeds (
+      id VARCHAR(50) PRIMARY KEY,
+      cropName VARCHAR(255) NOT NULL,
+      varietyName VARCHAR(255) NOT NULL,
+      seedType VARCHAR(100) DEFAULT 'Certified Seed',
+      brand VARCHAR(255) DEFAULT '',
+      sourceType VARCHAR(50) NOT NULL DEFAULT 'Government',
+      sourceName VARCHAR(255) NOT NULL,
+      district VARCHAR(100) NOT NULL,
+      location VARCHAR(255) DEFAULT '',
+      address TEXT DEFAULT NULL,
+      price FLOAT DEFAULT NULL,
+      priceUnit VARCHAR(50) DEFAULT 'kg',
+      quantityAvailable VARCHAR(100) DEFAULT NULL,
+      stockStatus VARCHAR(50) DEFAULT 'VERIFY',
+      phone VARCHAR(50) DEFAULT NULL,
+      whatsapp VARCHAR(50) DEFAULT NULL,
+      verified TINYINT(1) DEFAULT 0,
+      lastVerified TIMESTAMP NULL DEFAULT NULL,
+      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )`
   ];
 
@@ -344,6 +407,46 @@ const initializeTables = async () => {
   }
   try {
     await pool.execute('ALTER TABLE expert_cases ADD COLUMN assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE feedbacks ADD COLUMN category VARCHAR(100) DEFAULT "General Feedback"');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE feedbacks ADD COLUMN rating INT DEFAULT NULL');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE feedbacks ADD COLUMN role VARCHAR(50) DEFAULT "Farmer"');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE users ADD COLUMN shopName VARCHAR(255) DEFAULT NULL');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE users ADD COLUMN shopAddress TEXT DEFAULT NULL');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE users ADD COLUMN shopLocation VARCHAR(255) DEFAULT NULL');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE crops ADD COLUMN totalAmount FLOAT DEFAULT 0');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE crops ADD COLUMN status VARCHAR(50) DEFAULT "available"');
   } catch (error) {
     // Ignore error if column already exists
   }
@@ -462,6 +565,51 @@ const initializeTables = async () => {
   try {
     await pool.execute(`ALTER TABLE forum_replies ADD COLUMN author_id VARCHAR(50) DEFAULT NULL`);
   } catch (e) {}
+
+  // Safe migrations for queries table (Dual response & Expert routing)
+  try {
+    await pool.execute(`ALTER TABLE queries ADD COLUMN query_id VARCHAR(50) DEFAULT NULL`);
+  } catch (e) {}
+  try {
+    await pool.execute(`ALTER TABLE queries ADD COLUMN query_type VARCHAR(50) DEFAULT 'AI_ADVISORY'`);
+  } catch (e) {}
+  try {
+    await pool.execute(`ALTER TABLE queries ADD COLUMN ai_confidence FLOAT DEFAULT 0`);
+  } catch (e) {}
+  try {
+    await pool.execute(`ALTER TABLE queries ADD COLUMN expert_private_notes TEXT DEFAULT NULL`);
+  } catch (e) {}
+  try {
+    await pool.execute(`ALTER TABLE queries ADD COLUMN expert_ai_analysis TEXT DEFAULT NULL`);
+  } catch (e) {}
+  try {
+    await pool.execute(`ALTER TABLE queries ADD COLUMN expert_responded_at TIMESTAMP NULL DEFAULT NULL`);
+  } catch (e) {}
+
+  // Seed default Seeds if table is empty
+  try {
+    const [seedRows] = await pool.execute('SELECT COUNT(*) as count FROM seeds');
+    if (seedRows && seedRows[0].count === 0) {
+      let count = 0;
+      for (const s of defaultSeeds) {
+        await pool.execute(
+          `INSERT INTO seeds (id, cropName, varietyName, seedType, brand, sourceType, sourceName, district, location, address, price, priceUnit, quantityAvailable, stockStatus, phone, whatsapp, verified, lastVerified)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            s.id, s.cropName, s.varietyName, s.seedType, s.brand, s.sourceType, s.sourceName,
+            s.district, s.location, s.address, s.price, s.priceUnit, s.quantityAvailable,
+            s.stockStatus, s.phone, s.whatsapp, s.verified ? 1 : 0, s.lastVerified ? s.lastVerified.slice(0, 19).replace('T', ' ') : null
+          ]
+        );
+        count++;
+      }
+      if (count > 0) {
+        console.log(`✅ Seeded ${count} verified Kerala Seed records in MySQL.`);
+      }
+    }
+  } catch (seedErr) {
+    console.warn('⚠️ Seed table initialization note:', seedErr.message);
+  }
 
   console.log('✅ All MySQL database tables initialized/verified.');
 };

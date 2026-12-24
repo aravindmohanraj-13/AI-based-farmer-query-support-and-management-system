@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
+import { KERALA_DISTRICTS } from '../data/keralaDistricts';
 import { 
   UserCheck, HelpCircle, Sparkles, ShieldAlert, Leaf, BookOpen, 
   MessageSquare, BarChart3, Bell, Settings, User, TrendingUp, 
   Landmark, Play, CheckCircle2, ChevronRight, BarChart, ArrowRight, 
   FileText, Send, AlertTriangle, ShieldCheck, Database, RefreshCw, 
-  X, Plus, Star, Search, Filter, MessageCircle, AlertCircle, BadgeCheck
+  X, Plus, Star, Search, Filter, MessageCircle, AlertCircle, BadgeCheck,
+  Bot, Lock, Copy, Check, RotateCcw, Brain, CheckSquare, MessageSquareMore
 } from 'lucide-react';
 
 export default function ExpertDashboard() {
@@ -26,8 +28,26 @@ export default function ExpertDashboard() {
   const [loading, setLoading] = useState(true);
   const [activeQuery, setActiveQuery] = useState(null);
   const [replyText, setReplyText] = useState('');
+  const [privateNotes, setPrivateNotes] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [alertMessage, setAlertMessage] = useState(null);
+
+  // Search & Filter state for Assigned Queries
+  const [querySearch, setQuerySearch] = useState('');
+  const [debouncedQuerySearch, setDebouncedQuerySearch] = useState('');
+  const [selectedTypeFilter, setSelectedTypeFilter] = useState('All'); // 'All', 'AI Advisory', 'Direct Farmer'
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState('All'); // 'All', 'Pending', 'In Progress', 'Solved', 'Escalated'
+  const [selectedDistrictFilter, setSelectedDistrictFilter] = useState('All');
+  const [selectedCropFilter, setSelectedCropFilter] = useState('All');
+
+  // Expert AI Assistant in Modal
+  const [aiDraftPrompt, setAiDraftPrompt] = useState('');
+  const [generatingAiDraft, setGeneratingAiDraft] = useState(false);
+  const [aiDraftContent, setAiDraftContent] = useState('');
+  const [aiDraftAnalysis, setAiDraftAnalysis] = useState('');
+  const [aiDraftQuestions, setAiDraftQuestions] = useState([]);
+  const [copiedDraft, setCopiedDraft] = useState(false);
 
   // Knowledge base form state
   const [showKbModal, setShowKbModal] = useState(false);
@@ -44,8 +64,16 @@ export default function ExpertDashboard() {
   const [chatNotificationDetails, setChatNotificationDetails] = useState([]);
 
   // Dynamic status evaluation helpers
-  const isResolved = (status) => ['EXPERT_ANSWERED', 'RESOLVED', 'resolved', 'resolved_expert'].includes(status);
+  const isResolved = (status) => ['EXPERT_SOLVED', 'EXPERT_ANSWERED', 'RESOLVED', 'resolved', 'resolved_expert'].includes(status);
   const isPending = (status) => !isResolved(status);
+
+  // Debounce search input (400ms)
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedQuerySearch(querySearch);
+    }, 400);
+    return () => clearTimeout(handler);
+  }, [querySearch]);
 
   const calculateAvgResponseTime = () => {
     const resolvedQueries = queries.filter(q => isResolved(q.status));
@@ -170,25 +198,31 @@ export default function ExpertDashboard() {
     }
   }, [farmersList]);
 
-  // Handle send reply to farmer
+  // Handle send reply to farmer (FINAL EXPERT RESPONSE)
   const handleResolve = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     if (!replyText.trim() || !activeQuery) return;
 
     setSubmitting(true);
     try {
-      const res = await api.resolveQuery(activeQuery.id || activeQuery._id, replyText, token);
+      const res = await api.resolveQuery(
+        activeQuery.id || activeQuery._id, 
+        replyText, 
+        token, 
+        privateNotes
+      );
       if (res.success) {
-        setAlertMessage({ type: 'success', text: 'Response approved and successfully sent to the farmer!' });
+        setAlertMessage({ type: 'success', text: 'Final expert response successfully sent to the farmer!' });
         
-        // Optimistically update query in local state so pending count decrements and solved increments immediately
+        // Optimistically update query in local state
         setQueries(prev => prev.map(q => {
           if ((q.id || q._id) === (activeQuery.id || activeQuery._id)) {
             return {
               ...q,
-              status: 'EXPERT_ANSWERED',
-              response: replyText,
+              status: 'EXPERT_SOLVED',
               expert_response: replyText,
+              expertResponse: replyText,
+              expert_private_notes: privateNotes,
               resolved_at: new Date().toISOString()
             };
           }
@@ -197,9 +231,11 @@ export default function ExpertDashboard() {
 
         setActiveQuery(null);
         setReplyText('');
+        setPrivateNotes('');
+        setAiDraftContent('');
         fetchExpertData();
       } else {
-        setAlertMessage({ type: 'error', text: res.message || 'Failed to submit query response.' });
+        setAlertMessage({ type: 'error', text: res.message || 'Failed to submit expert response.' });
       }
     } catch (error) {
       setAlertMessage({ type: 'error', text: 'Error connecting to the database.' });
@@ -234,8 +270,144 @@ export default function ExpertDashboard() {
   // Select query and prepare response editor
   const selectQueryForReview = (q) => {
     setActiveQuery(q);
-    setReplyText(q.response || '');
+    setReplyText(q.expert_response || q.expertResponse || '');
+    setPrivateNotes(q.expert_private_notes || q.expertPrivateNotes || '');
+    setAiDraftContent(q.expert_ai_analysis || '');
+    setAiDraftAnalysis('');
+    setAiDraftQuestions([]);
+    setAiDraftPrompt('');
+    setCopiedDraft(false);
   };
+
+  // Save private notes
+  const handleSavePrivateNotes = async () => {
+    if (!activeQuery) return;
+    setSavingNotes(true);
+    try {
+      const res = await api.saveExpertNotes(activeQuery.id || activeQuery._id, privateNotes, token);
+      if (res.success) {
+        setAlertMessage({ type: 'success', text: '🔒 Private expert notes saved successfully (visible only to experts).' });
+        setQueries(prev => prev.map(q => {
+          if ((q.id || q._id) === (activeQuery.id || activeQuery._id)) {
+            return { ...q, expert_private_notes: privateNotes };
+          }
+          return q;
+        }));
+      } else {
+        setAlertMessage({ type: 'error', text: res.message || 'Failed to save notes.' });
+      }
+    } catch (err) {
+      setAlertMessage({ type: 'error', text: 'Network error saving private notes.' });
+    } finally {
+      setSavingNotes(false);
+      setTimeout(() => setAlertMessage(null), 4000);
+    }
+  };
+
+  // Generate Expert AI Draft / Analysis
+  const handleGenerateAiDraft = async (customPrompt = '') => {
+    if (!activeQuery) return;
+    setGeneratingAiDraft(true);
+    try {
+      const promptToSend = customPrompt || aiDraftPrompt || 'Generate an authoritative agricultural response draft for this farmer query.';
+      const res = await api.generateExpertDraft(activeQuery.id || activeQuery._id, promptToSend, token);
+      if (res.success && res.data) {
+        setAiDraftContent(res.data.draft || res.data.analysis);
+        setAiDraftAnalysis(res.data.analysis || '');
+        setAiDraftQuestions(res.data.recommendedQuestions || []);
+        setAlertMessage({ type: 'success', text: '🤖 AI draft generated successfully!' });
+      } else {
+        setAlertMessage({ type: 'error', text: res.message || 'Failed to generate AI draft.' });
+      }
+    } catch (err) {
+      setAlertMessage({ type: 'error', text: 'AI Assistant service unavailable.' });
+    } finally {
+      setGeneratingAiDraft(false);
+      setTimeout(() => setAlertMessage(null), 4000);
+    }
+  };
+
+  // Filtered queries computation across all required fields
+  const filteredAssignedQueries = useMemo(() => {
+    return queries.filter(q => {
+      // 1. Search filter across all fields:
+      if (debouncedQuerySearch.trim()) {
+        const queryTerm = debouncedQuerySearch.toLowerCase();
+        const qId = (q.query_id || q.id || q._id || '').toLowerCase();
+        const fName = (q.farmer_name || '').toLowerCase();
+        const question = (q.query || '').toLowerCase();
+        const crop = (q.crop || q.farmerProfile?.primaryCrop || '').toLowerCase();
+        const category = (q.category || q.domain || '').toLowerCase();
+        const district = (q.district || q.farmerProfile?.district || '').toLowerCase();
+        const locationStr = (q.location || q.farmerProfile?.location || '').toLowerCase();
+        const status = (q.status || '').toLowerCase();
+        const qType = (q.query_type || q.queryType || '').toLowerCase();
+        const aiResp = (q.ai_response || q.aiResponse || q.response || '').toLowerCase();
+        const expResp = (q.expert_response || q.expertResponse || '').toLowerCase();
+
+        const matchesSearch = 
+          qId.includes(queryTerm) ||
+          fName.includes(queryTerm) ||
+          question.includes(queryTerm) ||
+          crop.includes(queryTerm) ||
+          category.includes(queryTerm) ||
+          district.includes(queryTerm) ||
+          locationStr.includes(queryTerm) ||
+          status.includes(queryTerm) ||
+          qType.includes(queryTerm) ||
+          aiResp.includes(queryTerm) ||
+          expResp.includes(queryTerm);
+
+        if (!matchesSearch) return false;
+      }
+
+      // 2. Query Type filter
+      const qTypeRaw = (q.queryType || q.query_type || '').toUpperCase();
+      const isDirect = qTypeRaw === 'DIRECT_FARMER' || qTypeRaw === 'DIRECT' || qTypeRaw.includes('DIRECT') || q.complexity === 'Complex';
+      const isAi = !isDirect;
+
+      if (selectedTypeFilter === 'AI Advisory') {
+        if (!isAi) return false;
+      } else if (selectedTypeFilter === 'Direct Farmer') {
+        if (!isDirect) return false;
+      }
+
+      // 3. Status filter
+      if (selectedStatusFilter === 'Pending') {
+        if (isResolved(q.status) || q.status === 'escalated') return false;
+      } else if (selectedStatusFilter === 'In Progress') {
+        if (q.status !== 'IN_PROGRESS' && q.status !== 'in_progress') return false;
+      } else if (selectedStatusFilter === 'Solved') {
+        if (!isResolved(q.status)) return false;
+      } else if (selectedStatusFilter === 'Escalated') {
+        if (q.status !== 'escalated' && q.status !== 'ESCALATED') return false;
+      }
+
+      // 4. District filter
+      if (selectedDistrictFilter !== 'All') {
+        const dist = q.district || q.farmerProfile?.district || '';
+        if (dist.toLowerCase() !== selectedDistrictFilter.toLowerCase()) return false;
+      }
+
+      // 5. Crop filter
+      if (selectedCropFilter !== 'All') {
+        const crop = q.crop || q.farmerProfile?.primaryCrop || '';
+        if (crop.toLowerCase() !== selectedCropFilter.toLowerCase()) return false;
+      }
+
+      return true;
+    });
+  }, [queries, debouncedQuerySearch, selectedTypeFilter, selectedStatusFilter, selectedDistrictFilter, selectedCropFilter]);
+
+  // Distinct crops in assigned queries
+  const distinctQueryCrops = useMemo(() => {
+    const set = new Set();
+    queries.forEach(q => {
+      const c = q.crop || q.farmerProfile?.primaryCrop;
+      if (c) set.add(c);
+    });
+    return Array.from(set).sort();
+  }, [queries]);
 
   // Handle knowledge base insertion
   const handleKbSubmit = async (e) => {
@@ -569,73 +741,266 @@ export default function ExpertDashboard() {
                       )}
                     </div>
                   </div>
+
+                  {/* Expert Feedback & Suggestions Card */}
+                  <div className="expert-box-card flex flex-col gap-3 bg-gradient-to-br from-[#F8FFF5] to-[#E8F5E9] border border-[#C8E6C9]">
+                    <div className="flex items-center justify-between border-b border-[#DCEFD9] pb-2">
+                      <div className="flex items-center gap-2 text-[#2E7D32]">
+                        <MessageSquare className="w-4 h-4 text-[#2E7D32]" />
+                        <h3 className="text-xs font-bold uppercase tracking-wider">
+                          Feedback &amp; Suggestions
+                        </h3>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2E7D32] text-white">Expert Portal</span>
+                    </div>
+                    <p className="expert-text-secondary text-xs leading-relaxed">
+                      Have suggestions on AI disease detection accuracy, advisory algorithms, or system features? Share your expert insights.
+                    </p>
+                    <button
+                      onClick={() => navigate('/feedback')}
+                      className="px-4 py-2 bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 self-start shadow-sm transition cursor-pointer mt-1"
+                    >
+                      <span>Submit Feedback</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           )}          {/* VIEW: ASSIGNED QUERIES */}
           {view === 'queries' && (
-            <div className="expert-box-card">
-              <h3 className="text-base expert-label mb-4 border-b border-[#DCEFD9] pb-2">
-                All Assigned Escalations
-              </h3>
-              <div className="flex flex-col gap-4">
-                {queries.map(q => (
-                  <div 
-                    key={q.id || q._id} 
-                    className={`p-5 rounded-2xl border transition duration-150 ${
-                      isResolved(q.status)
-                        ? 'bg-[#F3FBF3]/50 border-[#DCEFD9] opacity-80' 
-                        : q.status === 'escalated'
-                        ? 'bg-[#FFFDE7] border-[#FFF9C4]'
-                        : 'bg-[#F7FFF6] border-[#DCEFD9] hover:bg-[#F3FBF3]'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-3">
-                      <div className="flex items-center gap-3">
-                        <span className="font-extrabold expert-text-primary text-sm">{q.farmer_name}</span>
-                        <span className="expert-confidence-badge font-mono font-bold">
-                          {q.farmerProfile?.primaryCrop}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2.5 py-0.5 rounded text-[10px] font-mono uppercase font-bold ${
-                          isResolved(q.status)
-                            ? 'bg-[#F6FFF5] text-[#2E7D32] border border-[#DCEFD9]' 
-                            : q.status === 'escalated'
-                            ? 'bg-[#FFFDE7] text-[#F9A825] border border-[#FFF9C4]'
-                            : 'bg-[#FFEBEE] text-[#D32F2F] border border-[#FFCDD2]'
-                        }`}>
-                          {isResolved(q.status) ? 'Solved' : 'Pending Action'}
-                        </span>
-                        <span className="text-[10px] expert-text-secondary font-mono">
-                          {new Date(q.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </div>
-                    <p className="expert-text-secondary text-xs mb-4 line-clamp-3">
-                      {q.query}
+            <div className="flex flex-col gap-5">
+              <div className="expert-box-card flex flex-col gap-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#DCEFD9] pb-3">
+                  <div>
+                    <h3 className="text-lg font-black expert-text-primary flex items-center gap-2">
+                      <HelpCircle className="w-5 h-5 text-[#2E7D32]" />
+                      <span>Assigned Farmer Queries</span>
+                    </h3>
+                    <p className="text-xs expert-text-secondary mt-0.5">
+                      Review both AI Advisory escalations and direct farmer questions. Both require official specialist advisory.
                     </p>
-                    <div className="flex justify-between items-center">
-                      <div className="text-[10px] expert-text-secondary">
-                        Soil: <span className="font-bold expert-text-primary">{q.farmerProfile?.soilType}</span> &bull; 
-                        District: <span className="font-bold expert-text-primary"> {q.farmerProfile?.district}</span>
-                      </div>
-                      <button 
-                        onClick={() => selectQueryForReview(q)}
-                        className={`px-4 py-1.5 font-bold rounded-xl text-xs transition cursor-pointer ${
-                          isResolved(q.status)
-                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
-                            : 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
-                        }`}
-                      >
-                        {isResolved(q.status) ? 'View Details' : 'Resolve Ticket'}
-                      </button>
+                  </div>
+                  <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-[#E8F5E9] text-[#2E7D32] border border-[#C8E6C9] self-start md:self-auto">
+                    {filteredAssignedQueries.length} Loaded Cases
+                  </span>
+                </div>
+
+                {/* 🔍 Search Bar */}
+                <div className="relative">
+                  <Search className="w-5 h-5 text-slate-400 absolute left-4 top-3.5" />
+                  <input
+                    type="text"
+                    value={querySearch}
+                    onChange={(e) => setQuerySearch(e.target.value)}
+                    placeholder="🔍 Search assigned queries..."
+                    className="w-full h-12 pl-12 pr-4 bg-[#F8FFF5] border border-[#DCEFD9] rounded-2xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 transition shadow-inner"
+                  />
+                  {querySearch && (
+                    <button
+                      onClick={() => setQuerySearch('')}
+                      className="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-600 p-1"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Filter Controls Row */}
+                <div className="flex flex-col gap-3 pt-1">
+                  {/* Status & Type Chips */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    {/* Status Tabs */}
+                    <div className="flex flex-wrap items-center gap-1.5 bg-[#F8FFF5] p-1 border border-[#DCEFD9] rounded-xl text-xs font-bold">
+                      <span className="text-[10px] uppercase font-mono text-slate-400 px-2">Status:</span>
+                      {['All', 'Pending', 'In Progress', 'Solved', 'Escalated'].map(st => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setSelectedStatusFilter(st)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            selectedStatusFilter === st
+                              ? 'bg-[#2E7D32] text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Query Type Filter */}
+                    <div className="flex items-center gap-1.5 bg-[#F8FFF5] p-1 border border-[#DCEFD9] rounded-xl text-xs font-bold">
+                      <span className="text-[10px] uppercase font-mono text-slate-400 px-2">Type:</span>
+                      {['All', 'AI Advisory', 'Direct Farmer'].map(tp => (
+                        <button
+                          key={tp}
+                          type="button"
+                          onClick={() => setSelectedTypeFilter(tp)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            selectedTypeFilter === tp
+                              ? 'bg-[#10261D] text-emerald-400 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {tp}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                ))}
-                {queries.length === 0 && (
-                  <div className="text-center py-10 expert-text-secondary text-xs uppercase font-mono">
-                    No tickets currently assigned.
+
+                  {/* District & Crop Dropdowns */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-semibold pt-1">
+                    <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-[#DCEFD9]">
+                      <span className="text-[10px] uppercase font-mono text-slate-500 font-bold shrink-0">District:</span>
+                      <select
+                        value={selectedDistrictFilter}
+                        onChange={(e) => setSelectedDistrictFilter(e.target.value)}
+                        className="w-full bg-transparent text-xs text-slate-800 focus:outline-none"
+                      >
+                        <option value="All">All 14 Kerala Districts</option>
+                        {KERALA_DISTRICTS.map(d => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-[#DCEFD9]">
+                      <span className="text-[10px] uppercase font-mono text-slate-500 font-bold shrink-0">Crop:</span>
+                      <select
+                        value={selectedCropFilter}
+                        onChange={(e) => setSelectedCropFilter(e.target.value)}
+                        className="w-full bg-transparent text-xs text-slate-800 focus:outline-none"
+                      >
+                        <option value="All">All Crops</option>
+                        {distinctQueryCrops.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Queries List */}
+              <div className="flex flex-col gap-4">
+                {filteredAssignedQueries.map(q => {
+                  const resolved = isResolved(q.status);
+                  const qTypeRaw = (q.queryType || q.query_type || '').toUpperCase();
+                  const isDirect = qTypeRaw === 'DIRECT_FARMER' || qTypeRaw === 'DIRECT' || qTypeRaw.includes('DIRECT') || q.complexity === 'Complex';
+                  const isAiAdvisory = !isDirect;
+                  const queryCode = q.query_id || q.id || `QRY-${new Date(q.createdAt || Date.now()).getFullYear()}-${String(q.id || 1).padStart(6, '0')}`;
+                  const cropName = q.crop || q.farmerProfile?.primaryCrop || 'General Crop';
+                  const districtName = q.district || q.farmerProfile?.district || 'Kerala';
+                  const rawConf = q.aiConfidence !== undefined ? q.aiConfidence : (q.ai_confidence !== undefined ? q.ai_confidence : q.confidence);
+                  const aiConf = rawConf <= 1 && rawConf > 0 ? Math.round(rawConf * 100) : Math.round(rawConf || 0);
+
+                  return (
+                    <div 
+                      key={q.id || q._id} 
+                      className={`p-5 rounded-3xl border transition duration-150 flex flex-col gap-3 shadow-xs hover:shadow-md ${
+                        resolved
+                          ? 'bg-[#F3FBF3]/60 border-[#DCEFD9]' 
+                          : q.status === 'escalated'
+                          ? 'bg-[#FFFDE7] border-[#FFF9C4]'
+                          : 'bg-white border-[#DCEFD9] hover:border-[#2E7D32]/40'
+                      }`}
+                    >
+                      {/* Top Row: Query ID, Type badge, AI confidence, Status */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCEFD9]/70 pb-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-black text-[#1B4332] bg-[#E8F5E9] px-2.5 py-0.5 rounded-lg border border-[#C8E6C9]">
+                            {queryCode}
+                          </span>
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border ${
+                            isAiAdvisory
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-purple-50 text-purple-700 border-purple-200'
+                          }`}>
+                            {isAiAdvisory ? 'AI Advisory' : 'Direct Farmer'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#F8FFF5] text-[#2E7D32] border border-[#DCEFD9]">
+                            🤖 AI Confidence: {aiConf}%
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2.5 py-0.5 rounded text-[10px] font-mono uppercase font-bold ${
+                            resolved
+                              ? 'bg-[#F6FFF5] text-[#2E7D32] border border-[#DCEFD9]' 
+                              : q.status === 'escalated'
+                              ? 'bg-[#FFFDE7] text-[#F9A825] border border-[#FFF9C4]'
+                              : 'bg-[#FFEBEE] text-[#D32F2F] border border-[#FFCDD2]'
+                          }`}>
+                            {resolved ? 'Solved' : q.status === 'escalated' ? 'Escalated' : 'Pending Action'}
+                          </span>
+                          <span className="text-[10px] expert-text-secondary font-mono">
+                            {new Date(q.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Middle: Farmer & Question */}
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <User className="w-3.5 h-3.5 text-slate-400" />
+                            <span>Farmer: {q.farmer_name}</span>
+                          </span>
+                          <span className="text-slate-500 font-semibold text-[11px]">
+                            {cropName} &bull; {districtName}
+                          </span>
+                        </div>
+
+                        <p className="expert-text-primary text-xs leading-relaxed line-clamp-3 bg-[#F8FFF5] p-3 rounded-xl border border-[#DCEFD9]">
+                          "{q.query}"
+                        </p>
+                      </div>
+
+                      {/* Footer Actions */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                        <div className="text-[11px] expert-text-secondary">
+                          {q.farmerProfile?.soilType && <span>Soil: <strong className="expert-text-primary">{q.farmerProfile?.soilType}</strong> &bull; </span>}
+                          <span>District: <strong className="expert-text-primary">{districtName}</strong></span>
+                        </div>
+
+                        <button 
+                          onClick={() => selectQueryForReview(q)}
+                          className={`px-5 py-2 font-bold rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5 shadow-sm ${
+                            resolved
+                              ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
+                              : 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                          }`}
+                        >
+                          <span>{resolved ? 'View Query & History' : 'View Query & Respond'}</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {filteredAssignedQueries.length === 0 && (
+                  <div className="bg-white border border-[#DCEFD9] rounded-3xl p-12 text-center flex flex-col items-center justify-center gap-3 shadow-sm">
+                    <div className="w-16 h-16 rounded-full bg-slate-50 border border-[#DCEFD9] flex items-center justify-center text-slate-400">
+                      <HelpCircle className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-base font-extrabold text-slate-800">No assigned queries found.</h3>
+                    <p className="text-xs text-slate-500 max-w-md">
+                      New farmer queries will appear here automatically. Try clearing your search term or filter parameters.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setQuerySearch('');
+                        setSelectedTypeFilter('All');
+                        setSelectedStatusFilter('All');
+                        setSelectedDistrictFilter('All');
+                        setSelectedCropFilter('All');
+                      }}
+                      className="mt-2 px-5 py-2.5 rounded-xl bg-[#2E7D32] text-white text-xs font-bold hover:bg-[#1B5E20] transition cursor-pointer"
+                    >
+                      Reset All Filters
+                    </button>
                   </div>
                 )}
               </div>
@@ -1109,136 +1474,221 @@ export default function ExpertDashboard() {
 
       {/* DETAIL WORKSPACE VIEW MODAL (When query is active) */}
       {activeQuery && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in">
-          <div className="w-full max-w-2xl bg-white border border-[#DCEFD9] rounded-[28px] p-6 md:p-8 flex flex-col gap-6 text-xs relative max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in">
+          <div className="w-full max-w-3xl bg-white border border-[#DCEFD9] rounded-[28px] p-6 md:p-8 flex flex-col gap-6 text-xs relative max-h-[92vh] overflow-y-auto shadow-2xl my-6">
             
             {/* Header info */}
-            <div className="flex justify-between items-center border-b border-[#DCEFD9] pb-3">
-              <div className="flex items-center gap-3">
-                <span className="text-base font-extrabold expert-text-primary">{activeQuery.farmer_name}</span>
-                <span className="expert-confidence-badge font-mono font-bold">
-                  {activeQuery.farmerProfile?.primaryCrop}
-                </span>
+            <div className="flex justify-between items-start border-b border-[#DCEFD9] pb-4">
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-black text-[#1B4332] bg-[#E8F5E9] px-2.5 py-0.5 rounded-lg border border-[#C8E6C9]">
+                    {activeQuery.query_id || activeQuery.id || `QRY-${new Date(activeQuery.createdAt || Date.now()).getFullYear()}-${String(activeQuery.id || 1).padStart(6, '0')}`}
+                  </span>
+                  {(() => {
+                    const modalRaw = (activeQuery.queryType || activeQuery.query_type || '').toUpperCase();
+                    const modalIsDirect = modalRaw === 'DIRECT_FARMER' || modalRaw === 'DIRECT' || modalRaw.includes('DIRECT') || activeQuery.complexity === 'Complex';
+                    return (
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border ${
+                        modalIsDirect
+                          ? 'bg-purple-50 text-purple-700 border-purple-200'
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                      }`}>
+                        {modalIsDirect ? 'Direct Farmer' : 'AI Advisory'}
+                      </span>
+                    );
+                  })()}
+                  <span className={`px-2.5 py-0.5 rounded text-[10px] font-mono uppercase font-bold ${
+                    isResolved(activeQuery.status)
+                      ? 'bg-[#F6FFF5] text-[#2E7D32] border border-[#DCEFD9]' 
+                      : activeQuery.status === 'escalated'
+                      ? 'bg-[#FFFDE7] text-[#F9A825] border border-[#FFF9C4]'
+                      : 'bg-[#FFEBEE] text-[#D32F2F] border border-[#FFCDD2]'
+                  }`}>
+                    {isResolved(activeQuery.status) ? 'Solved' : 'Pending Action'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 mt-1">
+                  <h3 className="text-base font-extrabold text-slate-900">{activeQuery.farmer_name}</h3>
+                  <span className="text-slate-400">&bull;</span>
+                  <span className="text-slate-600 font-semibold">{activeQuery.crop || activeQuery.farmerProfile?.primaryCrop || 'Crop Query'}</span>
+                  <span className="text-slate-400">&bull;</span>
+                  <span className="text-slate-600 font-semibold">{activeQuery.district || activeQuery.farmerProfile?.district || 'Kerala'}</span>
+                </div>
               </div>
+
               <button 
                 onClick={() => setActiveQuery(null)}
-                className="p-1.5 rounded-lg hover:bg-[#F3FBF3] expert-text-secondary hover:expert-text-primary cursor-pointer"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Grid structure details */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 font-semibold">
+            {/* Grid structure: Farmer Profile & AI Confidence */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-semibold">
               {/* Farmer parameters */}
-              <div className="flex flex-col gap-2.5 bg-[#F7FFF6] p-4 border border-[#DCEFD9] rounded-2xl">
-                <h4 className="text-[10px] uppercase font-mono tracking-widest expert-label mb-1">Farmer Profile Context</h4>
-                <div className="flex justify-between border-b border-[#DCEFD9] pb-1.5">
-                  <span className="expert-text-secondary">Cultivated Crop</span>
-                  <span className="expert-text-primary">{activeQuery.farmerProfile?.primaryCrop}</span>
+              <div className="flex flex-col gap-2 bg-[#F7FFF6] p-4 border border-[#DCEFD9] rounded-2xl">
+                <h4 className="text-[10px] uppercase font-mono tracking-widest text-[#2E7D32] font-black mb-1 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5" /> Farmer Profile Context
+                </h4>
+                <div className="flex justify-between border-b border-[#DCEFD9]/70 pb-1 text-[11px]">
+                  <span className="text-slate-500">Cultivated Crop</span>
+                  <span className="text-slate-900 font-bold">{activeQuery.crop || activeQuery.farmerProfile?.primaryCrop || 'General'}</span>
                 </div>
-                <div className="flex justify-between border-b border-[#DCEFD9] pb-1.5">
-                  <span className="expert-text-secondary">Soil Condition</span>
-                  <span className="expert-text-primary">{activeQuery.farmerProfile?.soilType}</span>
+                <div className="flex justify-between border-b border-[#DCEFD9]/70 pb-1 text-[11px]">
+                  <span className="text-slate-500">Soil Condition</span>
+                  <span className="text-slate-900 font-bold">{activeQuery.farmerProfile?.soilType || 'Loamy / Laterite'}</span>
                 </div>
-                <div className="flex justify-between border-b border-[#DCEFD9] pb-1.5">
-                  <span className="expert-text-secondary">Water Irrigation</span>
-                  <span className="expert-text-primary">{activeQuery.farmerProfile?.irrigationType}</span>
+                <div className="flex justify-between border-b border-[#DCEFD9]/70 pb-1 text-[11px]">
+                  <span className="text-slate-500">Water Irrigation</span>
+                  <span className="text-slate-900 font-bold">{activeQuery.farmerProfile?.irrigationType || 'Drip / Rainfed'}</span>
                 </div>
-                <div className="flex justify-between border-b border-[#DCEFD9] pb-1.5">
-                  <span className="expert-text-secondary">Region District</span>
-                  <span className="expert-text-primary">{activeQuery.farmerProfile?.district}</span>
+                <div className="flex justify-between border-b border-[#DCEFD9]/70 pb-1 text-[11px]">
+                  <span className="text-slate-500">District &amp; Location</span>
+                  <span className="text-slate-900 font-bold">{activeQuery.district || activeQuery.farmerProfile?.district || 'Kerala'}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="expert-text-secondary">Experience</span>
-                  <span className="expert-text-primary">{activeQuery.farmerProfile?.farmingExperience} Years</span>
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-slate-500">Farm Size &amp; Type</span>
+                  <span className="text-slate-900 font-bold">{activeQuery.farmerProfile?.farmSize ? `${activeQuery.farmerProfile.farmSize} Acres` : 'Smallholding'} ({activeQuery.farmerProfile?.farmingType || 'Commercial'})</span>
                 </div>
               </div>
 
-              {/* AI matching stats */}
-              <div className="flex flex-col gap-2.5 bg-[#F6FFF5] p-4 border border-[#DCEFD9] rounded-2xl justify-between">
+              {/* AI matching stats & Informational Rule Notice */}
+              <div className="flex flex-col gap-2 bg-[#F8FFF5] p-4 border border-[#DCEFD9] rounded-2xl justify-between">
                 <div>
-                  <h4 className="text-[10px] uppercase font-mono tracking-widest expert-label mb-2">AI Diagnosis Summary</h4>
-                  <div className="flex justify-between border-b border-[#DCEFD9] pb-2">
-                    <span className="expert-text-secondary">Classified Category</span>
-                    <span className="expert-text-primary font-bold">{activeQuery.domain || 'N/A'}</span>
+                  <h4 className="text-[10px] uppercase font-mono tracking-widest text-[#2E7D32] font-black mb-2 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" /> AI Confidence &amp; Routing
+                  </h4>
+                  <div className="flex justify-between border-b border-[#DCEFD9]/70 pb-1.5 text-[11px]">
+                    <span className="text-slate-500">Classified Domain</span>
+                    <span className="text-slate-900 font-bold">{activeQuery.category || activeQuery.domain || 'Crop Health'}</span>
                   </div>
-                  <div className="flex justify-between border-b border-[#DCEFD9] py-2">
-                    <span className="expert-text-secondary">AI Confidence Score</span>
-                    <span className="text-[#2E7D32] font-mono font-bold">{activeQuery.confidence || 0}% Match</span>
+                  <div className="flex justify-between border-b border-[#DCEFD9]/70 py-1.5 text-[11px]">
+                    <span className="text-slate-500">AI Confidence Score</span>
+                    <span className="text-[#2E7D32] font-mono font-black">{activeQuery.ai_confidence || activeQuery.confidence || 0}% Match</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 mt-2 p-2 bg-white rounded border border-[#DCEFD9] text-[10px] expert-text-secondary">
-                  <Sparkles className="w-4 h-4 text-[#2E7D32] shrink-0 animate-pulse" />
-                  <span>The draft below was built using indexed RAG documents matching soil profiles.</span>
+                <div className="p-2 bg-white rounded-xl border border-[#DCEFD9] text-[10px] text-slate-600 leading-relaxed">
+                  <span className="font-bold text-[#2E7D32]">Routing Policy:</span> AI confidence is informational only. 100% of farmer queries are automatically delivered to the expert queue for human review.
                 </div>
               </div>
             </div>
 
             {/* Farmer Question */}
-            <div className="flex flex-col gap-2 text-xs">
-              <label className="text-[10px] uppercase font-mono tracking-widest expert-text-secondary font-extrabold">Farmer Question</label>
-              <p className="expert-farmer-question-box font-medium leading-relaxed shadow-sm">
-                {activeQuery.query}
-              </p>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <label className="text-[10px] uppercase font-mono tracking-widest text-slate-500 font-black">
+                Original Farmer Question
+              </label>
+              <div className="bg-[#F8FFF5] p-4 rounded-2xl border border-[#DCEFD9] text-slate-900 font-medium leading-relaxed shadow-inner">
+                "{activeQuery.query}"
+              </div>
             </div>
 
             {/* Diagnostic Image if present */}
             {activeQuery.image && (
               <div className="flex flex-col gap-2 text-xs">
-                <label className="text-[10px] uppercase font-mono tracking-widest expert-label font-extrabold">Diagnostic Attachment</label>
+                <label className="text-[10px] uppercase font-mono tracking-widest text-[#2E7D32] font-bold">Crop Diagnostic Attachment</label>
                 <div className="w-full max-w-sm rounded-2xl overflow-hidden border border-[#DCEFD9] bg-[#F7FFF6]">
                   <img src={activeQuery.image} alt="Crop status" className="w-full object-cover max-h-48" />
                 </div>
               </div>
             )}
 
-            {/* Reply advice editor */}
+
+            {/* 🔒 EXPERT PRIVATE NOTES (Strictly private, never returned to farmer) */}
+            <div className="flex flex-col gap-2 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div className="flex justify-between items-center">
+                <label className="text-[10px] uppercase font-mono tracking-widest text-slate-700 font-black flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-slate-500" /> Private Expert Notes
+                </label>
+                <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-bold">
+                  Strictly Confidential &bull; Never visible to farmers
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                value={privateNotes}
+                onChange={(e) => setPrivateNotes(e.target.value)}
+                placeholder="Internal notes for experts and agricultural department records (e.g. 'Suspected blast; need confirmation of crop stage')..."
+                className="w-full p-3 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 resize-none focus:outline-none focus:border-[#2E7D32] shadow-inner"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleSavePrivateNotes}
+                  disabled={savingNotes}
+                  className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5"
+                >
+                  {savingNotes ? 'Saving Notes...' : 'Save Private Note'}
+                </button>
+              </div>
+            </div>
+
+            {/* 👨🌾 FINAL EXPERT RESPONSE (Human specialist manual submission) */}
             <form onSubmit={handleResolve} className="flex flex-col gap-3 text-xs">
-              <label className="text-[10px] uppercase font-mono tracking-widest expert-label">
-                {isResolved(activeQuery.status) ? 'Submitted Expert Advisory' : 'Draft Reply Advice'}
-              </label>
+              <div className="flex justify-between items-center">
+                <label className="text-[10px] uppercase font-mono tracking-widest text-[#2E7D32] font-black flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4" />
+                  {isResolved(activeQuery.status) ? '👨🌾 Submitted Final Expert Advisory' : '👨🌾 Final Expert Response'}
+                </label>
+                {!isResolved(activeQuery.status) && (
+                  <span className="text-[10px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-bold">
+                    Official Advisory &bull; Visible to Farmer
+                  </span>
+                )}
+              </div>
+
               <textarea
                 required
                 rows={6}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 disabled={isResolved(activeQuery.status) || submitting}
-                placeholder="Write customized advisory instructions here..."
-                className="expert-document-editor w-full p-4 bg-white border border-[#DCEFD9] focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 rounded-2xl text-xs text-[#1B4332] resize-none focus:outline-none leading-relaxed shadow-sm transition-all duration-300 disabled:bg-slate-50 disabled:text-slate-600"
+                placeholder="Write your authoritative final expert response here (or tweak the AI-generated draft above)..."
+                className="expert-document-editor w-full p-4 bg-white border border-[#DCEFD9] focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 rounded-2xl text-xs text-[#1B4332] resize-none focus:outline-none leading-relaxed shadow-sm transition-all duration-300 disabled:bg-slate-50 disabled:text-slate-600 font-medium"
               />
 
-              <div className="flex justify-between items-center gap-4 mt-2">
-                {!isResolved(activeQuery.status) && (
+              {!isResolved(activeQuery.status) && (
+                <div className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl text-amber-900 text-[10px] font-semibold">
+                  🚨 <strong>Safety Rule:</strong> AI will never send the final response automatically. Review the text carefully and click <strong>SEND FINAL RESPONSE</strong> below.
+                </div>
+              )}
+
+              {/* Bottom Submit Row */}
+              <div className="flex flex-wrap justify-between items-center gap-3 pt-2 border-t border-[#DCEFD9]">
+                {!isResolved(activeQuery.status) ? (
                   <button
                     type="button"
                     onClick={handleEscalate}
                     disabled={submitting}
-                    className="px-5 py-2.5 bg-transparent border border-amber-500/30 hover:border-amber-500/60 text-amber-600 hover:bg-[#FFFDE7]/40 font-bold rounded-xl text-xs transition cursor-pointer"
+                    className="px-4 py-2 bg-transparent border border-amber-500/40 hover:border-amber-500 text-amber-700 hover:bg-amber-50 font-bold rounded-xl text-xs transition cursor-pointer"
                   >
-                    Escalate Case
+                    Escalate to District Board
                   </button>
-                )}
-                <div className="flex gap-3 ml-auto">
+                ) : <div />}
+
+                <div className="flex items-center gap-3 ml-auto">
                   <button
                     type="button"
                     onClick={() => setActiveQuery(null)}
-                    className="px-5 py-2.5 bg-white border border-[#DCEFD9] hover:bg-[#F3FBF3] expert-text-secondary font-bold rounded-xl text-xs transition cursor-pointer"
+                    className="px-5 py-2.5 bg-white border border-[#DCEFD9] hover:bg-[#F3FBF3] text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer"
                   >
                     Close
                   </button>
+
                   {!isResolved(activeQuery.status) && (
                     <button
                       type="submit"
-                      disabled={submitting}
-                      className="px-6 py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-bold rounded-xl text-xs transition cursor-pointer flex items-center gap-2"
+                      disabled={submitting || !replyText.trim()}
+                      className="px-6 py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-50 text-white font-extrabold rounded-xl text-xs transition cursor-pointer flex items-center gap-2 shadow-sm"
                     >
                       {submitting ? (
                         <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
                       ) : (
                         <>
                           <Send className="w-4 h-4" />
-                          Send to Farmer
+                          <span>SEND FINAL RESPONSE</span>
                         </>
                       )}
                     </button>

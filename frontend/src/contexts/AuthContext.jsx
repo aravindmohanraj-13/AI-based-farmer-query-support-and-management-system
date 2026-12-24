@@ -135,7 +135,33 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Periodic Heartbeat to maintain real-time online presence
+  useEffect(() => {
+    if (!user || !token) return;
+    // Initial heartbeat
+    fetch(`${API_BASE_URL}/auth/heartbeat`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}` }
+    }).catch(() => {});
+
+    const interval = setInterval(() => {
+      fetch(`${API_BASE_URL}/auth/heartbeat`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      }).catch(() => {});
+    }, 2 * 60 * 1000);
+
+    return () => clearInterval(interval);
+  }, [user, token]);
+
   const logout = () => {
+    const currentToken = token || localStorage.getItem('agri_jwt_token');
+    if (currentToken) {
+      fetch(`${API_BASE_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${currentToken}` }
+      }).catch(() => {});
+    }
     localStorage.removeItem('agri_jwt_token');
     localStorage.removeItem('agri_active_user');
     setUser(null);

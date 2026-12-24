@@ -168,15 +168,23 @@ export const api = {
   },
 
   // Expert Actions & Dashboard
-  getExpertQueries: async (token) => {
+  getExpertQueries: async (token, filters = {}) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/queries/expert`, {
+      const params = new URLSearchParams();
+      if (filters.search) params.append('search', filters.search);
+      if (filters.status) params.append('status', filters.status);
+      if (filters.queryType) params.append('queryType', filters.queryType);
+      if (filters.crop) params.append('crop', filters.crop);
+      if (filters.district) params.append('district', filters.district);
+
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`${API_BASE_URL}/queries/expert${qs}`, {
         headers: getHeaders(token)
       });
       return await res.json();
     } catch (e) {
       console.error('getExpertQueries error:', e);
-      return { success: false, message: e.message };
+      return { success: false, message: e.message, data: [] };
     }
   },
 
@@ -192,16 +200,214 @@ export const api = {
     }
   },
 
-  resolveQuery: async (id, responseText, token) => {
+  resolveQuery: async (id, responseText, token, extraData = {}) => {
     try {
       const res = await fetch(`${API_BASE_URL}/queries/resolve/${id}`, {
         method: 'PUT',
         headers: getHeaders(token),
-        body: JSON.stringify({ response: responseText })
+        body: JSON.stringify({ 
+          response: responseText,
+          expertResponse: responseText,
+          ...extraData
+        })
       });
       return await res.json();
     } catch (e) {
       console.error('resolveQuery error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  generateExpertDraft: async (id, payload = {}, token) => {
+    try {
+      const bodyData = typeof payload === 'string' ? { prompt: payload } : payload;
+      const res = await fetch(`${API_BASE_URL}/queries/${id}/ai-draft`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(bodyData)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('generateExpertDraft error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  saveExpertNotes: async (id, notes, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/queries/${id}/notes`, {
+        method: 'PUT',
+        headers: getHeaders(token),
+        body: JSON.stringify({ notes })
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('saveExpertNotes error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  updateFarmer: async (id, data, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/farmers/${id}`, {
+        method: 'PUT',
+        headers: getHeaders(token),
+        body: JSON.stringify(data)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('updateFarmer error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  // Emergency District Alerts API
+  broadcastEmergencyAlert: async (data, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/emergency-alerts`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(data)
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        const stored = JSON.parse(localStorage.getItem('agri_emergency_alerts') || '[]');
+        stored.unshift(json.data);
+        localStorage.setItem('agri_emergency_alerts', JSON.stringify(stored));
+      }
+      return json;
+    } catch (e) {
+      console.error('broadcastEmergencyAlert error:', e);
+      const fallback = {
+        id: 'EMG-' + Date.now(),
+        alertCode: 'EMG-' + Math.floor(100000 + Math.random() * 900000),
+        ...data,
+        createdAt: new Date().toISOString(),
+        active: true
+      };
+      const stored = JSON.parse(localStorage.getItem('agri_emergency_alerts') || '[]');
+      stored.unshift(fallback);
+      localStorage.setItem('agri_emergency_alerts', JSON.stringify(stored));
+      return { success: true, message: 'Emergency broadcast recorded', data: fallback };
+    }
+  },
+
+  getEmergencyAlerts: async (district) => {
+    try {
+      const query = district ? `?district=${encodeURIComponent(district)}` : '';
+      const res = await fetch(`${API_BASE_URL}/emergency-alerts${query}`);
+      const json = await res.json();
+      if (json.success && json.data && json.data.length > 0) {
+        localStorage.setItem('agri_emergency_alerts', JSON.stringify(json.data));
+        return json;
+      }
+    } catch (e) {
+      console.error('getEmergencyAlerts API error, fallback to local:', e);
+    }
+    const stored = JSON.parse(localStorage.getItem('agri_emergency_alerts') || '[]');
+    let filtered = stored;
+    if (district && district !== 'All' && district !== 'All Districts') {
+      filtered = stored.filter(a => a.district === 'All Districts' || (a.district && a.district.toLowerCase() === district.toLowerCase()));
+    }
+    return { success: true, data: filtered };
+  },
+
+  deleteEmergencyAlert: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/emergency-alerts/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      const json = await res.json();
+      const stored = JSON.parse(localStorage.getItem('agri_emergency_alerts') || '[]');
+      localStorage.setItem('agri_emergency_alerts', JSON.stringify(stored.filter(a => a.id !== id)));
+      return json;
+    } catch (e) {
+      console.error('deleteEmergencyAlert error:', e);
+      const stored = JSON.parse(localStorage.getItem('agri_emergency_alerts') || '[]');
+      localStorage.setItem('agri_emergency_alerts', JSON.stringify(stored.filter(a => a.id !== id)));
+      return { success: true, message: 'Alert removed' };
+    }
+  },
+
+  // Seed Availability API
+  getSeeds: async (paramsOrQuery = {}, maybeDistrict, maybeSourceType, maybeCrop, token) => {
+    try {
+      let filterObj = {};
+      if (typeof paramsOrQuery === 'string' || maybeDistrict !== undefined || maybeSourceType !== undefined || maybeCrop !== undefined) {
+        filterObj = {
+          q: typeof paramsOrQuery === 'string' ? paramsOrQuery : '',
+          district: maybeDistrict || '',
+          sourceType: maybeSourceType || '',
+          crop: maybeCrop || ''
+        };
+      } else if (typeof paramsOrQuery === 'object' && paramsOrQuery !== null) {
+        filterObj = { ...paramsOrQuery };
+      }
+
+      const searchParams = new URLSearchParams();
+      Object.keys(filterObj).forEach(key => {
+        const val = filterObj[key];
+        if (val !== undefined && val !== null && val !== '' && val !== 'All' && val !== 'all') {
+          searchParams.append(key, val);
+        }
+      });
+      const qs = searchParams.toString() ? `?${searchParams.toString()}` : '';
+      const res = await fetch(`${API_BASE_URL}/seeds${qs}`);
+      return await res.json();
+    } catch (e) {
+      console.error('getSeeds error:', e);
+      return { success: false, message: e.message, data: [] };
+    }
+  },
+
+  getSeedById: async (id) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/seeds/${id}`);
+      return await res.json();
+    } catch (e) {
+      console.error('getSeedById error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  createSeed: async (data, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/seeds`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(data)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('createSeed error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  updateSeed: async (id, data, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/seeds/${id}`, {
+        method: 'PUT',
+        headers: getHeaders(token),
+        body: JSON.stringify(data)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('updateSeed error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  deleteSeed: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/seeds/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('deleteSeed error:', e);
       return { success: false, message: e.message };
     }
   },
@@ -639,6 +845,21 @@ export const api = {
       soilAction,
       fertilizerSchedule
     };
+  },
+
+  // AI Crop Recommendations
+  getCropRecommendations: async (payload = {}, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/crop-recommendation`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('getCropRecommendations error:', e);
+      return { success: false, message: 'Unable to connect to AI crop recommendation service.' };
+    }
   },
 
   // Profile Updates & Password Changes
@@ -1143,6 +1364,7 @@ export const api = {
       if (filters.minPrice) params.append('minPrice', filters.minPrice);
       if (filters.maxPrice) params.append('maxPrice', filters.maxPrice);
       if (filters.sellerId) params.append('sellerId', filters.sellerId);
+      if (filters.excludeSellerId) params.append('excludeSellerId', filters.excludeSellerId);
 
       const res = await fetch(`${API_BASE_URL}/crops?${params.toString()}`);
       return await res.json();
@@ -1158,6 +1380,46 @@ export const api = {
       return await res.json();
     } catch (e) {
       console.error('getCropById error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  createCropOrder: async (orderData, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/crops/orders`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(orderData)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('createCropOrder error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  getSellerSales: async (token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/crops/seller/sales`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('getSellerSales error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  recordSellerSale: async (saleData, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/crops/seller/record-sale`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(saleData)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('recordSellerSale error:', e);
       return { success: false, message: e.message };
     }
   },
@@ -1483,6 +1745,34 @@ export const api = {
     }
   },
 
+  getSchemeRecommendations: async (params = {}, token) => {
+    try {
+      const query = new URLSearchParams(params).toString();
+      const url = `${API_BASE_URL}/schemes/recommendations${query ? `?${query}` : ''}`;
+      const res = await fetch(url, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('getSchemeRecommendations error:', e);
+      return { success: false, message: e.message, allRecommendations: [], topRecommendations: [] };
+    }
+  },
+
+  recommendSchemes: async (payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/schemes/recommendations`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('recommendSchemes error:', e);
+      return { success: false, message: e.message, allRecommendations: [], topRecommendations: [] };
+    }
+  },
+
   // FARM RECORDS ENDPOINTS
   getFarmRecords: async (token) => {
     try {
@@ -1637,6 +1927,48 @@ export const api = {
       return await res.json();
     } catch (e) {
       console.error('deleteSchemeApplication error:', e);
+      return { success: false, message: e.message };
+    }
+  },
+
+  getSchemeRecommendations: async (params = {}, token) => {
+    try {
+      const query = new URLSearchParams(params).toString();
+      const url = `${API_BASE_URL}/schemes/recommendations${query ? `?${query}` : ''}`;
+      const res = await fetch(url, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('getSchemeRecommendations error:', e);
+      return { success: false, message: e.message, allRecommendations: [], topRecommendations: [] };
+    }
+  },
+
+  recommendSchemes: async (payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/schemes/recommendations`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('recommendSchemes error:', e);
+      return { success: false, message: e.message, allRecommendations: [], topRecommendations: [] };
+    }
+  },
+
+  submitFeedbackForm: async (data, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/feedbacks`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(data)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error('submitFeedbackForm error:', e);
       return { success: false, message: e.message };
     }
   }

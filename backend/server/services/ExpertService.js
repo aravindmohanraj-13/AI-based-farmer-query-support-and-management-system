@@ -14,7 +14,6 @@
 import { getExpertDb } from '../models/Expert.js';
 import { getQueryDb } from '../models/Query.js';
 import { getUserDb } from '../models/User.js';
-
 class ExpertService {
   constructor() {
     // Standardized Agricultural Domain Taxonomy & Specialization Compatibility Matrix
@@ -82,61 +81,61 @@ class ExpertService {
     }
 
     // Text analysis heuristics for field detection
-    if (textLower.includes('pest') || textLower.includes('insect') || textLower.includes('caterpillar') || 
-        textLower.includes('beetle') || textLower.includes('bug') || textLower.includes('worm') || 
-        textLower.includes('പുഴു') || textLower.includes('കീടം') || textLower.includes('பூச்சி') || 
-        textLower.includes('పురుగు') || textLower.includes('ಕೀಟ') || textLower.includes('ಹುಳು')) {
+    if (textLower.includes('pest') || textLower.includes('insect') || textLower.includes('caterpillar') ||
+      textLower.includes('beetle') || textLower.includes('bug') || textLower.includes('worm') ||
+      textLower.includes('പുഴു') || textLower.includes('കീടം') || textLower.includes('பூச்சி') ||
+      textLower.includes('పురుగు') || textLower.includes('ಕೀಟ') || textLower.includes('ಹುಳು')) {
       return 'pest control';
     }
 
-    if (textLower.includes('spot') || textLower.includes('rot') || textLower.includes('wilt') || 
-        textLower.includes('blight') || textLower.includes('blast') || textLower.includes('fungus') || 
-        textLower.includes('disease') || textLower.includes('infection') || textLower.includes('yellow') || 
-        textLower.includes('dying') || textLower.includes('രോഗം') || textLower.includes('ചീയൽ') || 
-        textLower.includes('മഞ്ഞ') || textLower.includes('நோய்') || textLower.includes('తెగులు') || 
-        textLower.includes('ರೋಗ') || textLower.includes('ಕೊಳೆ')) {
+    if (textLower.includes('spot') || textLower.includes('rot') || textLower.includes('wilt') ||
+      textLower.includes('blight') || textLower.includes('blast') || textLower.includes('fungus') ||
+      textLower.includes('disease') || textLower.includes('infection') || textLower.includes('yellow') ||
+      textLower.includes('dying') || textLower.includes('രോഗം') || textLower.includes('ചീയൽ') ||
+      textLower.includes('മഞ്ഞ') || textLower.includes('நோய்') || textLower.includes('తెగులు') ||
+      textLower.includes('ರೋಗ') || textLower.includes('ಕೊಳೆ')) {
       return 'plant disease';
     }
 
-    if (textLower.includes('tractor') || textLower.includes('tiller') || textLower.includes('machinery') || 
-        textLower.includes('harvester') || textLower.includes('hydraulic') || textLower.includes('implement')) {
+    if (textLower.includes('tractor') || textLower.includes('tiller') || textLower.includes('machinery') ||
+      textLower.includes('harvester') || textLower.includes('hydraulic') || textLower.includes('implement')) {
       return 'agricultural engineering';
     }
 
-    if (textLower.includes('poultry') || textLower.includes('chicken') || textLower.includes('cow') || 
-        textLower.includes('cattle') || textLower.includes('goat') || textLower.includes('livestock')) {
+    if (textLower.includes('poultry') || textLower.includes('chicken') || textLower.includes('cow') ||
+      textLower.includes('cattle') || textLower.includes('goat') || textLower.includes('livestock')) {
       return 'livestock & poultry';
     }
 
-    if (textLower.includes('fertilizer') || textLower.includes('nutrient') || textLower.includes('nitrogen') || 
-        textLower.includes('potassium') || textLower.includes('phosphorus') || textLower.includes('soil') || 
-        textLower.includes('acidity') || textLower.includes('npk') || textLower.includes('compost') || 
-        textLower.includes('വളം') || textLower.includes('മണ്ണ്') || textLower.includes('உരം') || 
-        textLower.includes('ఎరువులు') || textLower.includes('ಗೊಬ್ಬರ')) {
+    if (textLower.includes('fertilizer') || textLower.includes('nutrient') || textLower.includes('nitrogen') ||
+      textLower.includes('potassium') || textLower.includes('phosphorus') || textLower.includes('soil') ||
+      textLower.includes('acidity') || textLower.includes('npk') || textLower.includes('compost') ||
+      textLower.includes('വളം') || textLower.includes('മണ്ണ്') || textLower.includes('உരം') ||
+      textLower.includes('ఎరువులు') || textLower.includes('ಗೊಬ್ಬರ')) {
       return 'soil & nutrient management';
     }
 
-    if (textLower.includes('water') || textLower.includes('irrigation') || textLower.includes('drainage') || 
-        textLower.includes('waterlogging') || textLower.includes('flood') || textLower.includes('നന') || 
-        textLower.includes('വെള്ളം') || textLower.includes('பாசனம்') || textLower.includes('నీళ్ళు') || 
-        textLower.includes('ನೀರು')) {
+    if (textLower.includes('water') || textLower.includes('irrigation') || textLower.includes('drainage') ||
+      textLower.includes('waterlogging') || textLower.includes('flood') || textLower.includes('നന') ||
+      textLower.includes('വെള്ളം') || textLower.includes('பாசனம்') || textLower.includes('నీళ్ళు') ||
+      textLower.includes('ನೀರು')) {
       return 'irrigation & water management';
     }
 
-    if (textLower.includes('scheme') || textLower.includes('subsidy') || textLower.includes('government') || 
-        textLower.includes('krishi bhavan') || textLower.includes('grant') || textLower.includes('സബ്സിഡി')) {
+    if (textLower.includes('scheme') || textLower.includes('subsidy') || textLower.includes('government') ||
+      textLower.includes('krishi bhavan') || textLower.includes('grant') || textLower.includes('സബ്സിഡി')) {
       return 'government schemes';
     }
 
-    if (textLower.includes('price') || textLower.includes('market') || textLower.includes('rate') || 
-        textLower.includes('selling') || textLower.includes('wholesale') || textLower.includes('വില') || 
-        textLower.includes('വിപണി') || textLower.includes('விலை') || textLower.includes('ధర') || 
-        textLower.includes('ಬೆಲೆ')) {
+    if (textLower.includes('price') || textLower.includes('market') || textLower.includes('rate') ||
+      textLower.includes('selling') || textLower.includes('wholesale') || textLower.includes('വില') ||
+      textLower.includes('വിപണി') || textLower.includes('விலை') || textLower.includes('ధర') ||
+      textLower.includes('ಬೆಲೆ')) {
       return 'agricultural marketing';
     }
 
-    if (textLower.includes('rain') || textLower.includes('weather') || textLower.includes('drought') || 
-        textLower.includes('monsoon') || textLower.includes('മഴ') || textLower.includes('കാലാവസ്ഥ')) {
+    if (textLower.includes('rain') || textLower.includes('weather') || textLower.includes('drought') ||
+      textLower.includes('monsoon') || textLower.includes('മഴ') || textLower.includes('കാലാവസ്ഥ')) {
       return 'weather / crop risk';
     }
 

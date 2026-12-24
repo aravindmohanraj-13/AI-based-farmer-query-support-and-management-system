@@ -1,6 +1,6 @@
 import express from 'express';
 import { 
-  register, login, getMe, updatePassword, updateProfile,
+  register, login, getMe, updatePassword, updateProfile, heartbeat, logout,
   sendOtp, sendVerificationOtp, sendEmailOtp, sendPhoneOtp, verifyOtp, resendOtp, getOtpStatus, getVerificationStatus,
   forgotPasswordVerify, forgotPasswordVerifyOtp, forgotPasswordReset
 } from '../controllers/authController.js';
@@ -11,6 +11,8 @@ const router = express.Router();
 // Authentication endpoints
 router.post('/register', register);
 router.post('/login', login);
+router.post('/logout', protect, logout);
+router.post('/heartbeat', protect, heartbeat);
 router.get('/me', protect, getMe);
 router.put('/update-password', protect, updatePassword);
 router.put('/profile', protect, updateProfile);

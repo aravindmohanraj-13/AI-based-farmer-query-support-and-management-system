@@ -2,7 +2,7 @@ import { getFeedbackDb } from '../models/Feedback.js';
 
 export const submitFeedback = async (req, res) => {
   try {
-    const { name, email, phone, message } = req.body;
+    const { name, email, phone, message, category, rating, role } = req.body;
     if (!name || !email || !message) {
       return res.status(400).json({ success: false, message: 'Name, email, and message are required' });
     }
@@ -10,10 +10,13 @@ export const submitFeedback = async (req, res) => {
     const FeedbackDb = getFeedbackDb();
     const newFeedback = {
       id: 'fb_' + Math.random().toString(36).substring(2, 9),
-      name,
-      email,
-      phone: phone || '',
-      message,
+      name: name.trim(),
+      email: email.trim(),
+      phone: phone ? phone.trim() : '',
+      role: role || (req.user?.role === 'expert' ? 'Expert' : 'Farmer'),
+      category: category || 'General Feedback',
+      rating: rating ? Number(rating) : null,
+      message: message.trim(),
       status: 'pending',
       resolution: ''
     };

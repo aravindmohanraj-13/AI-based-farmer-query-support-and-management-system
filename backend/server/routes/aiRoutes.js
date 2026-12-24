@@ -34,6 +34,37 @@ router.post('/advisory', protect, submitQuery);
 router.post('/chat', protect, submitQuery);
 
 /**
+ * POST /api/ai/crop-recommendation
+ * Authenticated Farmer Multi-Factor AI Crop Recommendation
+ */
+router.post('/crop-recommendation', protect, async (req, res) => {
+  try {
+    const { getUserDb } = await import('../models/User.js');
+    const UserDb = getUserDb();
+    const farmer = await UserDb.findById(req.user.id);
+
+    if (!farmer) {
+      return res.status(404).json({ success: false, message: 'Farmer profile not found' });
+    }
+
+    const { weatherData = {}, season = '', language = 'en', location = '' } = req.body;
+
+    const result = await AIService.recommendCrops({
+      farmerProfile: farmer,
+      location: location || farmer.district || farmer.village || farmer.location,
+      weatherData,
+      season,
+      language
+    });
+
+    res.status(200).json(result);
+  } catch (error) {
+    console.error('crop-recommendation error:', error);
+    res.status(500).json({ success: false, message: 'Unable to generate crop recommendations right now. Please try again.' });
+  }
+});
+
+/**
  * POST /api/ai/advice
  */
 router.post('/advice', async (req, res) => {

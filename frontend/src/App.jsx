@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { I18nProvider } from './contexts/I18nContext';
 
@@ -16,6 +16,7 @@ import Profile from './pages/Profile';
 import Settings from './pages/Settings';
 import WeatherUpdates from './pages/WeatherUpdates';
 import HelpSupport from './pages/HelpSupport';
+import FeedbackPage from './pages/FeedbackPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ExpertDashboard from './pages/ExpertDashboard';
 import AskQuery from './pages/AskQuery';
@@ -24,6 +25,9 @@ import FarmerDashboard from './pages/FarmerDashboard';
 import Onboarding from './pages/Onboarding';
 import FarmerChat from './pages/FarmerChat';
 import FarmerNotifications from './pages/FarmerNotifications';
+import BuyerDashboard from './pages/BuyerDashboard';
+import CropRecommendation from './pages/CropRecommendation';
+import SeedAvailability from './pages/SeedAvailability';
 
 // Layout wrappers
 import Navbar from './components/Navbar';
@@ -79,6 +83,7 @@ function AppDashboardRedirect() {
 
   if (user.role === 'admin') return <Navigate to="/admin" replace />;
   if (user.role === 'expert') return <Navigate to="/expert" replace />;
+  if (user.role === 'buyer') return <Navigate to="/buyer-dashboard" replace />;
   if (user.role === 'farmer' && !isProfileDone) return <Navigate to="/onboarding" replace />;
   return <Navigate to="/farmer" replace />;
 }
@@ -158,6 +163,14 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/admin/knowledge-gaps"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            {renderDashboardLayout(AdminDashboard)}
+          </ProtectedRoute>
+        }
+      />
 
 
 
@@ -177,6 +190,7 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route path="/expert/ai-assistant" element={<Navigate to="/expert" replace />} />
 
       <Route
         path="/expert/disease"
@@ -222,6 +236,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/crop-recommendation"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(CropRecommendation)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/farmer/chat"
         element={
           <ProtectedRoute allowedRoles={['farmer']}>
@@ -261,6 +283,15 @@ function AppRoutes() {
       />
 
       <Route
+        path="/seeds"
+        element={
+          <ProtectedRoute>
+            {renderDashboardLayout(SeedAvailability)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/reminders"
         element={
           <ProtectedRoute allowedRoles={['farmer']}>
@@ -283,7 +314,7 @@ function AppRoutes() {
       <Route
         path="/prices"
         element={
-          <ProtectedRoute allowedRoles={['farmer']}>
+          <ProtectedRoute allowedRoles={['farmer', 'buyer']}>
             {renderDashboardLayout(MarketPrices)}
           </ProtectedRoute>
         }
@@ -294,6 +325,16 @@ function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={['farmer']}>
             {renderDashboardLayout(Marketplace)}
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Buyer / Market Storekeeper Dashboard */}
+      <Route
+        path="/buyer-dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['buyer']}>
+            {renderDashboardLayout(BuyerDashboard)}
           </ProtectedRoute>
         }
       />
@@ -334,6 +375,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             {renderDashboardLayout(HelpSupport)}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/feedback"
+        element={
+          <ProtectedRoute allowedRoles={['farmer', 'expert', 'buyer']}>
+            {renderDashboardLayout(FeedbackPage)}
           </ProtectedRoute>
         }
       />

@@ -30,7 +30,8 @@ if (!fs.existsSync(DB_FILE)) {
     farm_records: [],
     chat_messages: [],
     chat_notifications: [],
-    feedbacks: []
+    feedbacks: [],
+    seeds: []
   }, null, 2));
 } else {
   // Backwards compatibility migration
@@ -101,6 +102,34 @@ if (!fs.existsSync(DB_FILE)) {
     if (!data.feedbacks) {
       data.feedbacks = [];
       modified = true;
+    }
+    if (!data.seeds || data.seeds.length < 35) {
+      try {
+        const { defaultSeeds } = await import('../data/defaultSeeds.js');
+        data.seeds = defaultSeeds;
+        modified = true;
+      } catch (e) {
+        data.seeds = [];
+      }
+    }
+    if (!data.crop_orders) {
+      data.crop_orders = [];
+      modified = true;
+    }
+    if (!data.emergency_alerts) {
+      data.emergency_alerts = [];
+      modified = true;
+    }
+    if (data.queries && data.queries.some(q => !q.query_type)) {
+      data.queries.forEach(q => {
+        if (!q.query_type) {
+          const conf = q.ai_confidence !== undefined ? q.ai_confidence : q.confidence;
+          const isLowConf = conf !== undefined && (conf <= 0.75 || (conf > 1 && conf <= 75));
+          const isComplex = q.complexity === 'Complex' || q.status === 'escalated';
+          q.query_type = (isComplex || isLowConf) ? 'DIRECT_FARMER' : 'AI_ADVISORY';
+          modified = true;
+        }
+      });
     }
     if (modified) {
       fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
@@ -246,6 +275,12 @@ class LocalCollection {
     this._write(db);
     return { deletedCount: list.length - filtered.length };
   }
+
+  async deleteOne(query = {}) {
+    const item = await this.findOne(query);
+    if (!item) return { deletedCount: 0 };
+    return this.deleteMany({ id: item.id });
+  }
 }
 
 export const localDb = {
@@ -267,5 +302,9 @@ export const localDb = {
   farm_records: new LocalCollection('farm_records'),
   chat_messages: new LocalCollection('chat_messages'),
   chat_notifications: new LocalCollection('chat_notifications'),
-  feedbacks: new LocalCollection('feedbacks')
+  feedbacks: new LocalCollection('feedbacks'),
+  seeds: new LocalCollection('seeds'),
+  buyers: new LocalCollection('buyers'),
+  crop_orders: new LocalCollection('crop_orders'),
+  emergency_alerts: new LocalCollection('emergency_alerts')
 };

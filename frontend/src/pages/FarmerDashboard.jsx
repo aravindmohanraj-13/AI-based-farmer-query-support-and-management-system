@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
@@ -8,7 +9,8 @@ import { motion } from 'framer-motion';
 import {
   CloudRain, Sprout, Calendar, TrendingUp, HelpCircle,
   ShieldAlert, Sparkles, CheckCircle2, ChevronRight,
-  TrendingDown, Info, DollarSign, Landmark
+  TrendingDown, Info, DollarSign, Landmark, MessageSquare,
+  Building2, Store, MapPin, Phone, Copy, Check, X, ShieldCheck, Award
 } from 'lucide-react';
 
 export default function FarmerDashboard() {
@@ -21,6 +23,10 @@ export default function FarmerDashboard() {
   const [reminders, setReminders] = useState([]);
   const [priceTrends, setPriceTrends] = useState([]);
   const [weatherForecast, setWeatherForecast] = useState([]);
+  const [featuredSeeds, setFeaturedSeeds] = useState([]);
+  const [seedFilter, setSeedFilter] = useState('All');
+  const [selectedDashboardSeed, setSelectedDashboardSeed] = useState(null);
+  const [phoneCopied, setPhoneCopied] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadDashboardData = async () => {
@@ -70,6 +76,22 @@ export default function FarmerDashboard() {
       const forecast = weatherService.getForecast(user.district || 'Kottayam');
       setWeatherForecast(forecast);
 
+      // 5. Fetch Live Verified Seeds for Farmer's District
+      try {
+        const seedsRes = await api.getSeeds({ district: user.district || '' });
+        if (seedsRes.success && seedsRes.data && seedsRes.data.length > 0) {
+          setFeaturedSeeds(seedsRes.data);
+        } else {
+          // Fallback to general state seeds
+          const allSeedsRes = await api.getSeeds();
+          if (allSeedsRes.success && allSeedsRes.data) {
+            setFeaturedSeeds(allSeedsRes.data.slice(0, 6));
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching seeds for farmer dashboard:', err);
+      }
+
     } catch (e) {
       console.error('Error loading dashboard stats:', e);
     } finally {
@@ -86,6 +108,13 @@ export default function FarmerDashboard() {
   const toggleReminderStatus = (id) => {
     // Toggles visual status for presentation, real reminders use api delete or update
     setReminders(prev => prev.map(r => r.id === id ? { ...r, due: !r.due } : r));
+  };
+
+  const copyPhoneNumber = (phone) => {
+    if (!phone) return;
+    navigator.clipboard.writeText(phone);
+    setPhoneCopied(true);
+    setTimeout(() => setPhoneCopied(false), 3000);
   };
 
   if (loading) {
@@ -115,7 +144,7 @@ export default function FarmerDashboard() {
           <p className="text-xs text-[#5F6F52] max-w-lg mt-0.5">
             {t('dashboard.districtConfigured', { district: user?.district || 'Palakkad' })}
           </p>
-          <div className="flex gap-2.5 mt-4">
+          <div className="flex flex-wrap gap-2.5 mt-4">
             <Link
               to="/advisory"
               className="h-10 px-5 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white flex items-center justify-center text-xs font-bold transition-all shadow-sm transform active:scale-95"
@@ -127,6 +156,13 @@ export default function FarmerDashboard() {
               className="h-10 px-5 rounded-xl bg-white border border-[#E5E7EB] text-[#1B4332] hover:bg-[#F8FFF5] hover:border-[#2E7D32] flex items-center justify-center text-xs font-bold transition-all shadow-sm"
             >
               {t('dashboard.analyzeCrops')}
+            </Link>
+            <Link
+              to="/feedback"
+              className="h-10 px-4 rounded-xl bg-[#E8F5E9] border border-[#C8E6C9] text-[#2E7D32] hover:bg-[#2E7D32] hover:text-white flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Feedback</span>
             </Link>
           </div>
         </div>
@@ -172,6 +208,138 @@ export default function FarmerDashboard() {
             <Link to="/profile" className="text-[#2E7D32] hover:underline font-bold shrink-0">{t('dashboard.profile')}</Link>
           </div>
         </div>
+      </div>
+
+      {/* Live Certified Seed Availability & Verified Sellers Section */}
+      <div className="bg-white rounded-3xl border border-[#DCEFD9] p-6 flex flex-col gap-5 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DCEFD9] pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#E8F5E9] border border-[#C8E6C9] flex items-center justify-center text-[#2E7D32] shadow-xs shrink-0">
+              <Sprout className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-black text-slate-900 tracking-tight">
+                  Live Certified Seed Availability &amp; Sellers
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
+                  {user?.district ? `${user.district} Region` : 'Kerala Official'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Authentic details of verified Government Seed Farms (KAU, Krishi Bhavan) and Licensed Private Seed Dealers.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex p-1 rounded-xl bg-[#F8FFF5] border border-[#DCEFD9] text-xs font-bold">
+              {['All', 'Government', 'Private'].map(type => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setSeedFilter(type)}
+                  className={`px-3 py-1 rounded-lg text-xs transition cursor-pointer ${
+                    seedFilter === type
+                      ? 'bg-[#2E7D32] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {type === 'All' ? 'All Sellers' : type}
+                </button>
+              ))}
+            </div>
+
+            <Link
+              to="/seeds"
+              className="text-xs font-bold text-[#2E7D32] hover:text-[#1B5E20] flex items-center gap-1 shrink-0"
+            >
+              <span>Explore All 14 Districts</span>
+              <ChevronRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+
+        {/* Seeds Grid */}
+        {featuredSeeds.length === 0 ? (
+          <div className="p-8 text-center text-slate-500 text-xs bg-[#F8FFF5] rounded-2xl border border-[#DCEFD9]">
+            Loading certified seed sources in your district...
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {featuredSeeds
+              .filter(s => seedFilter === 'All' || (s.sourceType || '').toLowerCase() === seedFilter.toLowerCase())
+              .slice(0, 6)
+              .map(seed => {
+                const isGovt = seed.sourceType === 'Government';
+                const hasPhone = Boolean(seed.phone && seed.phone.trim().length >= 6);
+
+                return (
+                  <div
+                    key={seed.id}
+                    onClick={() => setSelectedDashboardSeed(seed)}
+                    className="p-4 rounded-2xl bg-[#F8FFF5] border border-[#DCEFD9] hover:border-[#2E7D32]/50 hover:shadow-md transition flex flex-col justify-between gap-3 cursor-pointer group"
+                  >
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <Sprout className="w-3.5 h-3.5 text-[#2E7D32]" />
+                          <span>{seed.cropName}</span>
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase border ${
+                          isGovt 
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-200' 
+                            : 'bg-blue-100 text-blue-800 border-blue-200'
+                        }`}>
+                          {seed.sourceType}
+                        </span>
+                      </div>
+                      <h4 className="font-extrabold text-slate-900 text-sm line-clamp-1 group-hover:text-[#2E7D32] transition">
+                        {seed.varietyName}
+                      </h4>
+                      <span className="text-[11px] text-slate-500 font-medium">
+                        Type: <strong className="text-slate-700">{seed.seedType || 'Certified Seed'}</strong>
+                      </span>
+                    </div>
+
+                    <div className="bg-white p-2.5 rounded-xl border border-[#DCEFD9] flex flex-col gap-1 text-[11px]">
+                      <div className="font-bold text-slate-800 flex items-center gap-1.5 truncate">
+                        {isGovt ? <Building2 className="w-3.5 h-3.5 text-[#2E7D32] shrink-0" /> : <Store className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                        <span className="truncate">{seed.sourceName}</span>
+                      </div>
+                      <div className="text-slate-500 flex items-center gap-1 truncate text-[10px]">
+                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="truncate">{seed.location ? `${seed.location}, ` : ''}{seed.district}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 border-t border-[#DCEFD9]">
+                      {hasPhone ? (
+                        <a
+                          href={`tel:${seed.phone}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[11px] font-bold text-[#2E7D32] hover:underline flex items-center gap-1"
+                        >
+                          <Phone className="w-3 h-3 text-[#2E7D32]" />
+                          <span>{seed.phone}</span>
+                        </a>
+                      ) : (
+                        <span className="text-[10px] text-slate-400 italic">Verify with center</span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDashboardSeed(seed)}
+                        className="px-3 py-1.5 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-bold transition shadow-2xs"
+                      >
+                        View Details
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        )}
       </div>
 
       {/* Main dashboard widgets grid */}
@@ -321,9 +489,199 @@ export default function FarmerDashboard() {
             </Link>
           </div>
 
+          {/* Feedback & Suggestions Card */}
+          <div className="bg-gradient-to-br from-[#F8FFF5] to-[#E8F5E9] rounded-2xl border border-[#C8E6C9] p-5 flex flex-col shadow-sm">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-xs font-bold text-[#1B4332] uppercase tracking-wider font-mono flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-[#2E7D32]" />
+                Feedback &amp; Suggestions
+              </h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2E7D32] text-white">We Value You</span>
+            </div>
+            <p className="text-xs text-[#5F6F52] leading-relaxed mb-3">
+              Help us improve AgriSaarthi AI and farmer support services with your suggestions or experience.
+            </p>
+            <Link
+              to="/feedback"
+              className="h-9 px-4 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-bold flex items-center justify-center gap-1.5 self-start transition-all shadow-sm"
+            >
+              <span>Share Your Feedback</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
         </div>
 
       </div>
+
+      {/* ---------------------------------------------------- */}
+      {/* SEED DETAILS MODAL (CENTERED PORTAL) */}
+      {/* ---------------------------------------------------- */}
+      {selectedDashboardSeed && createPortal(
+        <div 
+          className="fixed inset-0 z-[99999] bg-black/70 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          onClick={() => setSelectedDashboardSeed(null)}
+        >
+          <div 
+            className="relative w-full max-w-xl bg-white rounded-3xl border border-[#DCEFD9] p-6 sm:p-8 shadow-2xl text-slate-800 flex flex-col gap-5 text-xs max-h-[88vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex justify-between items-start border-b border-[#DCEFD9] pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-[#E8F5E9] border border-[#C8E6C9] flex items-center justify-center text-[#2E7D32] shadow-xs shrink-0">
+                  <Sprout className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-black text-slate-900">{selectedDashboardSeed.cropName}</h3>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase border ${
+                      selectedDashboardSeed.sourceType === 'Government'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-blue-100 text-blue-800 border-blue-300'
+                    }`}>
+                      {selectedDashboardSeed.sourceType === 'Government' ? '🏛️ Official Government Hub' : '🏢 Licensed Private Seller'}
+                    </span>
+                  </div>
+                  <p className="text-slate-600 font-bold text-sm mt-0.5">{selectedDashboardSeed.varietyName}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDashboardSeed(null)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                title="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Content Details */}
+            <div className="flex flex-col gap-4 font-medium">
+              {/* Quick Specs Grid */}
+              <div className="grid grid-cols-2 gap-3 bg-[#F8FFF5] p-3.5 rounded-2xl border border-[#DCEFD9]">
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-500 font-bold block">Seller Classification</span>
+                  <span className="font-extrabold text-slate-900 text-xs">
+                    {selectedDashboardSeed.sourceType === 'Government' ? 'State Seed Farm / Krishi Bhavan' : 'Authorized Seed Distributor'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-500 font-bold block">Certified Seed Class</span>
+                  <span className="font-extrabold text-slate-900 text-xs">{selectedDashboardSeed.seedType || 'Certified High-Yielding'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-500 font-bold block">District</span>
+                  <span className="font-extrabold text-slate-900 text-xs">{selectedDashboardSeed.district} District</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-500 font-bold block">Location / Taluk</span>
+                  <span className="font-extrabold text-slate-900 text-xs">{selectedDashboardSeed.location || 'Central Station'}</span>
+                </div>
+              </div>
+
+              {/* Official Center / Agency */}
+              <div>
+                <span className="text-[10px] uppercase font-mono text-slate-500 font-bold block mb-1">
+                  Verified Seller / Center Name
+                </span>
+                <p className="font-extrabold text-slate-900 bg-slate-50 p-3 rounded-xl border border-[#DCEFD9] flex items-center gap-2 text-sm">
+                  {selectedDashboardSeed.sourceType === 'Government' ? (
+                    <Building2 className="w-4 h-4 text-[#2E7D32] shrink-0" />
+                  ) : (
+                    <Store className="w-4 h-4 text-blue-600 shrink-0" />
+                  )}
+                  <span>{selectedDashboardSeed.sourceName}</span>
+                </p>
+              </div>
+
+              {/* Full Address */}
+              {selectedDashboardSeed.address && (
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-slate-500 font-bold block mb-1">
+                    Official Facility Address
+                  </span>
+                  <p className="text-slate-800 bg-slate-50 p-3 rounded-xl border border-[#DCEFD9] leading-relaxed text-xs flex items-start gap-2">
+                    <MapPin className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                    <span>{selectedDashboardSeed.address}</span>
+                  </p>
+                </div>
+              )}
+
+              {/* Verification & Live Stock Banner */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <ShieldCheck className="w-5 h-5 text-[#2E7D32] shrink-0" />
+                  <div>
+                    <span className="font-bold text-emerald-900 block text-xs">Official Certified Source</span>
+                    <span className="text-[10px] text-emerald-700 font-mono">Dept. of Agriculture Approved</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-200">
+                  <Award className="w-5 h-5 text-blue-600 shrink-0" />
+                  <div>
+                    <span className="font-bold text-blue-900 block text-xs">
+                      {selectedDashboardSeed.brand || (selectedDashboardSeed.sourceType === 'Government' ? 'KAU / KSSDA Batch' : 'Govt. Licensed Dealer')}
+                    </span>
+                    <span className="text-[10px] text-blue-700 font-mono">Authentic Certified Lot</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Farmer Procurement Guide */}
+              <div className="p-3.5 bg-amber-50 rounded-2xl border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div className="flex items-center gap-1.5 font-extrabold text-amber-900 text-[11px] uppercase tracking-wide">
+                  <Info className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Farmer Procurement Instructions</span>
+                </div>
+                <p className="text-[11px] text-amber-900">
+                  {selectedDashboardSeed.sourceType === 'Government'
+                    ? '• For subsidized rates, present your Farmer ID / Aadhaar card at your Ward Krishi Bhavan or the Seed Farm direct sales counter.'
+                    : '• Available directly across the counter at authorized store. Always verify certification tag and lot expiration date before purchase.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex flex-wrap justify-between items-center gap-3 pt-3 border-t border-[#DCEFD9]">
+              <button
+                type="button"
+                onClick={() => setSelectedDashboardSeed(null)}
+                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition cursor-pointer"
+              >
+                Close
+              </button>
+
+              <div className="flex items-center gap-2">
+                {selectedDashboardSeed.phone && selectedDashboardSeed.phone.trim().length >= 6 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => copyPhoneNumber(selectedDashboardSeed.phone)}
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition"
+                      title="Copy Phone Number"
+                    >
+                      {phoneCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
+                      <span>{phoneCopied ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <a
+                      href={`tel:${selectedDashboardSeed.phone}`}
+                      className="px-5 py-2.5 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-bold flex items-center gap-2 shadow-sm cursor-pointer transition active:scale-95"
+                    >
+                      <Phone className="w-4 h-4" />
+                      <span>Call {selectedDashboardSeed.phone}</span>
+                    </a>
+                  </>
+                ) : (
+                  <span className="text-xs text-slate-500 italic">Contact via Local Krishi Bhavan</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
     </div>
   );

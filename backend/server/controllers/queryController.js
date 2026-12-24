@@ -7,6 +7,20 @@ import ExpertService from '../services/ExpertService.js';
 import ProviderFactory from '../services/ai/ProviderFactory.js';
 import { formatFarmerContext } from '../services/ai/OpenAIProvider.js';
 
+export const resolveQueryType = (q) => {
+  if (!q) return 'AI_ADVISORY';
+  const raw = (q.query_type || q.queryType || '').toUpperCase().trim();
+  if (raw === 'DIRECT_FARMER' || raw === 'DIRECT' || raw === 'DIRECT FARMER') return 'DIRECT_FARMER';
+  if (raw === 'AI_ADVISORY' || raw === 'AI' || raw === 'AI ADVISORY') return 'AI_ADVISORY';
+
+  // Smart fallback based on query complexity or AI confidence
+  const conf = q.ai_confidence !== undefined ? q.ai_confidence : q.confidence;
+  const isLowConf = conf !== undefined && (conf <= 0.75 || (conf > 1 && conf <= 75));
+  const isComplex = q.complexity === 'Complex' || q.status === 'escalated' || q.status === 'ESCALATED';
+
+  return (isComplex || isLowConf) ? 'DIRECT_FARMER' : 'AI_ADVISORY';
+};
+
 export const submitQuery = async (req, res) => {
   try {
     const { query, text, language = 'en', voice = '', image = '', crop = '', conversationHistory = [] } = req.body;
@@ -189,17 +203,22 @@ export const submitQuery = async (req, res) => {
 
     structuredAdvisory.crop = verifiedCrop;
 
-    const isComplex = structuredAdvisory.complexity === 'Complex';
-    const isLowConfidence = confidenceVal < 0.75;
-    const forceExpert = req.body.expert_required === true || req.body.expert_required === 1 || req.body.expert_required === '1' || req.body.expert_required === 'true';
-    const routeToExpert = Boolean(structuredAdvisory.expertRequired || isComplex || isLowConfidence || forceExpert);
+    // MANDATORY BUSINESS RULE 1 & 6:
+    // EVERY query submitted through Farmer AI Advisory MUST be sent to the Expert side.
+    // There is NO AI confidence threshold for expert routing (whether 0% or 100%).
+    const routeToExpert = true;
+    const queryStatus = 'EXPERT_PENDING';
 
-    const queryStatus = routeToExpert ? 'PENDING_EXPERT' : 'AI_RESOLVED';
+    // 3. Save query with unified Query ID (Section 10, 11)
+    const queryYear = new Date().getFullYear();
+    const querySeq = String(Date.now()).slice(-6);
+    const queryId = `QRY-${queryYear}-${querySeq}`;
 
-    // 3. Save query to MySQL `queries` table (Section 13)
-    const queryId = 'q_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+    const aiAnswer = structuredAdvisory.answer || structuredAdvisory.solution || 'Immediate AI Advisory response generated.';
+
     const queryData = {
       id: queryId,
+      query_id: queryId,
       user_id: userId,
       farmer_id: farmerProfile ? farmerProfile.farmerId : 'FMR-10001',
       farmer_name: farmerName,
@@ -210,50 +229,53 @@ export const submitQuery = async (req, res) => {
       voice: voice || '',
       image: image || '',
       domain: structuredAdvisory.domain || 'General Agriculture',
+      category: structuredAdvisory.domain || 'Crop Health',
       intent: structuredAdvisory.problem || 'Agronomic Advice',
       complexity: structuredAdvisory.complexity || 'Simple',
       confidence: confidenceVal,
-      expert_required: routeToExpert ? 1 : 0,
+      ai_confidence: confidenceVal,
+      expert_required: 1, // MANDATORY: 100% of queries require expert routing
+      query_type: (req.body.query_type === 'DIRECT_FARMER' || req.body.queryType === 'DIRECT_FARMER' || req.body.isDirectFarmer || structuredAdvisory.complexity === 'Complex' || confidenceVal < 0.75) ? 'DIRECT_FARMER' : 'AI_ADVISORY',
       district: formattedCtx.district,
-      response: structuredAdvisory.answer || structuredAdvisory.solution,
-      ai_response: JSON.stringify(structuredAdvisory),
+      response: aiAnswer,
+      ai_response: aiAnswer,
       expert_response: null,
-      status: queryStatus
+      expert_private_notes: null,
+      expert_ai_analysis: null,
+      status: 'EXPERT_PENDING'
     };
 
     const savedQuery = await QueryDb.create(queryData);
 
-    // 4. Expert Routing Escalation (Sections 10, 11)
+    // 4. Expert Routing (Sections 6, 7, 10, 11) - ALWAYS execute
     let assignedExpertInfo = null;
     let expertAssignment = {
       assigned: false,
       expertId: null,
       expertName: null,
       specialization: null,
-      status: routeToExpert ? 'EXPERT_PENDING' : 'AI_RESOLVED',
+      status: 'EXPERT_PENDING',
       assignedAt: null
     };
 
-    if (routeToExpert) {
-      console.log(`⚠️ Escalating query ${queryId} (Complexity: ${structuredAdvisory.complexity}, Confidence: ${(confidenceVal * 100).toFixed(0)}%) to Expert Portal.`);
-      try {
-        const routeResult = await ExpertService.routeQueryToExpert(queryId);
-        if (routeResult) {
-          if (routeResult.expertAssignment) {
-            expertAssignment = routeResult.expertAssignment;
-          }
-          if (routeResult.expert) {
-            assignedExpertInfo = {
-              name: routeResult.expert.name || routeResult.expert.fullName,
-              specialization: routeResult.expert.specialization,
-              status: expertAssignment.status,
-              assignedAt: expertAssignment.assignedAt
-            };
-          }
+    console.log(`📡 [AgriSaarthi] Routing query ${queryId} (AI Confidence: ${(confidenceVal * 100).toFixed(0)}%) to Expert Portal.`);
+    try {
+      const routeResult = await ExpertService.routeQueryToExpert(queryId);
+      if (routeResult) {
+        if (routeResult.expertAssignment) {
+          expertAssignment = routeResult.expertAssignment;
         }
-      } catch (err) {
-        console.warn('[submitQuery] Expert routing notice:', err.message);
+        if (routeResult.expert) {
+          assignedExpertInfo = {
+            name: routeResult.expert.name || routeResult.expert.fullName,
+            specialization: routeResult.expert.specialization,
+            status: expertAssignment.status,
+            assignedAt: expertAssignment.assignedAt
+          };
+        }
       }
+    } catch (err) {
+      console.warn('[submitQuery] Expert routing notice:', err.message);
     }
 
     const updatedQuery = await QueryDb.findById(queryId);
@@ -315,6 +337,18 @@ export const getMyQueries = async (req, res) => {
 
     const enriched = await Promise.all(queries.map(async (q) => {
       const qObj = { ...q };
+
+      // CRITICAL PRIVACY RULE 6 & 49: Private notes must NEVER be returned to the farmer
+      delete qObj.expert_private_notes;
+      delete qObj.expertPrivateNotes;
+
+      qObj.queryId = q.query_id || q.id;
+      qObj.aiResponse = q.ai_response || q.response;
+      qObj.expertResponse = q.expert_response || null;
+      qObj.aiConfidence = q.ai_confidence !== undefined ? q.ai_confidence : q.confidence;
+      qObj.queryType = resolveQueryType(q);
+      qObj.query_type = qObj.queryType;
+
       if (q.expert_id) {
         const exp = await ExpertDb.findOne({ userId: q.expert_id });
         if (exp) {
@@ -338,26 +372,109 @@ export const getExpertQueries = async (req, res) => {
     const FarmerDb = getFarmerDb();
     const UserDb = getUserDb();
 
-    const queries = await QueryDb.find({ expert_id: req.user.id });
+    const { search = '', status = '', queryType = '', crop = '', district = '' } = req.query;
+
+    const allQueries = await QueryDb.find({});
+
+    // Filter queries assigned to this expert OR unassigned in the expert pool
+    let matchingQueries = allQueries.filter(q => {
+      const isAssignedToMe = q.expert_id === req.user.id;
+      const isPendingUnassigned = !q.expert_id && (q.status === 'EXPERT_PENDING' || q.status === 'pending_expert');
+      const isAdmin = req.user.role === 'admin';
+      return isAssignedToMe || isPendingUnassigned || isAdmin;
+    });
+
+    // Filter by Query Type (Section 16: AI Advisory and Direct Farmer Query)
+    if (queryType && queryType.toLowerCase() !== 'all') {
+      const normalizedTarget = queryType.toUpperCase().replace(/\s+/g, '_');
+      matchingQueries = matchingQueries.filter(q => {
+        const resolved = resolveQueryType(q);
+        return resolved === normalizedTarget ||
+               (normalizedTarget.includes('DIRECT') && resolved === 'DIRECT_FARMER') ||
+               (normalizedTarget.includes('AI') && resolved === 'AI_ADVISORY');
+      });
+    }
+
+    // Filter by Status (Pending, In Progress, Solved, Escalated)
+    if (status && status.toLowerCase() !== 'all') {
+      const s = status.toUpperCase();
+      matchingQueries = matchingQueries.filter(q => {
+        const qStatus = (q.status || '').toUpperCase();
+        if (s === 'PENDING') return ['EXPERT_PENDING', 'PENDING_EXPERT', 'EXPERT_ASSIGNED'].includes(qStatus);
+        if (s === 'SOLVED') return ['EXPERT_SOLVED', 'EXPERT_ANSWERED', 'RESOLVED'].includes(qStatus);
+        if (s === 'IN_PROGRESS') return qStatus === 'IN_PROGRESS' || qStatus === 'EXPERT_ASSIGNED';
+        if (s === 'ESCALATED') return qStatus === 'ESCALATED';
+        return qStatus === s;
+      });
+    }
+
+    // Filter by Crop
+    if (crop && crop.toLowerCase() !== 'all') {
+      matchingQueries = matchingQueries.filter(q => (q.crop || '').toLowerCase().includes(crop.toLowerCase()));
+    }
+
+    // Filter by District
+    if (district && district.toLowerCase() !== 'all') {
+      matchingQueries = matchingQueries.filter(q => (q.district || '').toLowerCase() === district.toLowerCase());
+    }
+
+    // Search Filter across Query ID, Farmer Name, Question, Crop, Category, District, AI Response
+    if (search && search.trim()) {
+      const term = search.trim().toLowerCase();
+      matchingQueries = matchingQueries.filter(q => 
+        (q.id || '').toLowerCase().includes(term) ||
+        (q.query_id || '').toLowerCase().includes(term) ||
+        (q.farmer_name || '').toLowerCase().includes(term) ||
+        (q.query || '').toLowerCase().includes(term) ||
+        (q.query_text || '').toLowerCase().includes(term) ||
+        (q.crop || '').toLowerCase().includes(term) ||
+        (q.domain || '').toLowerCase().includes(term) ||
+        (q.district || '').toLowerCase().includes(term) ||
+        (q.response || '').toLowerCase().includes(term) ||
+        (q.ai_response || '').toLowerCase().includes(term) ||
+        (q.expert_response || '').toLowerCase().includes(term)
+      );
+    }
 
     const enrichedQueries = [];
-    for (const q of queries) {
+    for (const q of matchingQueries) {
       const farmer = await FarmerDb.findOne({ userId: q.user_id });
       const user = await UserDb.findById(q.user_id);
       
       const qObj = JSON.parse(JSON.stringify(q));
       const formattedCtx = formatFarmerContext(farmer || {});
 
+      const resolvedType = resolveQueryType(q);
+      const rawConf = q.ai_confidence !== undefined ? q.ai_confidence : q.confidence;
+      let confPercent = 0;
+      if (rawConf !== undefined && rawConf !== null) {
+        confPercent = rawConf <= 1 && rawConf > 0 ? Math.round(rawConf * 100) : Math.round(rawConf);
+      }
+
       enrichedQueries.push({
         ...qObj,
+        queryId: q.query_id || q.id,
+        queryType: resolvedType,
+        query_type: resolvedType,
+        aiResponse: q.ai_response || q.response,
+        aiConfidence: confPercent,
+        confidence: confPercent,
+        expertResponse: q.expert_response,
+        expertPrivateNotes: q.expert_private_notes,
+        expertAiAnalysis: q.expert_ai_analysis,
         farmerProfile: {
-          primaryCrop: farmer ? farmer.primaryCrop : 'Banana',
+          farmerName: farmer?.fullName || user?.fullName || q.farmer_name,
+          phone: user?.phone,
+          email: user?.email,
+          primaryCrop: farmer ? farmer.primaryCrop : (q.crop || 'General Crop'),
           soilType: farmer ? farmer.soilType : 'Loamy',
           irrigationType: farmer ? farmer.irrigationType : 'Well',
           farmingExperience: farmer ? farmer.farmingExperience : '5',
-          district: formattedCtx.district,
-          state: formattedCtx.state,
-          location: formattedCtx.location
+          farmSize: farmer?.farmSize || '2.5',
+          preferredLanguage: user?.language || q.language || 'en',
+          district: formattedCtx.district || q.district,
+          state: formattedCtx.state || 'Kerala',
+          location: formattedCtx.location || q.district
         }
       });
     }
@@ -394,8 +511,20 @@ export const getQueryBrief = async (req, res) => {
 
 export const resolveQuery = async (req, res) => {
   try {
-    const { response, solution, steps } = req.body;
-    const expertAnswer = response || solution || (Array.isArray(steps) ? steps.join('. ') : 'Expert recommendation provided.');
+    const { 
+      response, 
+      expertResponse, 
+      solution, 
+      steps, 
+      privateNotes, 
+      expertPrivateNotes,
+      aiAnalysis 
+    } = req.body;
+
+    const expertAnswer = (expertResponse || response || solution || (Array.isArray(steps) ? steps.join('. ') : '')).trim();
+    if (!expertAnswer) {
+      return res.status(400).json({ success: false, message: 'Expert response message cannot be empty' });
+    }
     
     const QueryDb = getQueryDb();
     const query = await QueryDb.findById(req.params.id);
@@ -403,19 +532,33 @@ export const resolveQuery = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Query not found' });
     }
 
-    if (query.expert_id && String(query.expert_id) !== String(req.user.id)) {
+    if (query.expert_id && String(query.expert_id) !== String(req.user.id) && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Forbidden: You are not authorized to manage this case' });
     }
 
     const now = new Date();
     const mysqlTimestamp = now.toISOString().slice(0, 19).replace('T', ' ');
 
-    const updatedQuery = await QueryDb.findByIdAndUpdate(req.params.id, {
-      response: expertAnswer,
+    // MANDATORY RULE 3: AI RESPONSE MUST NEVER BE REPLACED OR OVERWRITTEN!
+    // The original AI response remains permanently preserved in ai_response & response.
+    // The expert response is permanently stored in expert_response.
+    const noteContent = privateNotes !== undefined ? privateNotes : (expertPrivateNotes !== undefined ? expertPrivateNotes : query.expert_private_notes);
+
+    const updatePayload = {
+      expert_id: req.user.id,
+      expert_name: req.user.fullName || req.user.name || 'Agricultural Expert',
       expert_response: expertAnswer,
-      status: 'EXPERT_ANSWERED',
+      expert_private_notes: noteContent,
+      status: 'EXPERT_SOLVED',
+      expert_responded_at: mysqlTimestamp,
       resolved_at: mysqlTimestamp
-    });
+    };
+
+    if (aiAnalysis) {
+      updatePayload.expert_ai_analysis = aiAnalysis;
+    }
+
+    const updatedQuery = await QueryDb.findByIdAndUpdate(req.params.id, updatePayload);
 
     try {
       const { MySQLCollection } = await import('../config/db.js');
@@ -431,6 +574,8 @@ export const resolveQuery = async (req, res) => {
           expert_id: req.user.id,
           response: expertAnswer
         });
+      } else {
+        await ExpertResponseDb.findByIdAndUpdate(existingResp.id, { response: expertAnswer });
       }
 
       const expertCase = await ExpertCaseDb.findOne({ query_id: query.id });
@@ -445,9 +590,136 @@ export const resolveQuery = async (req, res) => {
 
     await ExpertService.releaseExpertWorkload(req.user.id);
 
-    res.status(200).json({ success: true, data: updatedQuery, status: 'EXPERT_ANSWERED', message: 'Expert response submitted successfully.' });
+    res.status(200).json({ 
+      success: true, 
+      data: updatedQuery, 
+      status: 'EXPERT_SOLVED', 
+      message: 'Expert response submitted successfully. Farmer advisory history updated.' 
+    });
   } catch (error) {
     console.error('Resolve query error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const generateExpertDraft = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { prompt, customInstructions } = req.body;
+
+    const QueryDb = getQueryDb();
+    const query = await QueryDb.findById(id);
+    if (!query) {
+      return res.status(404).json({ success: false, message: 'Query not found' });
+    }
+
+    const FarmerDb = getFarmerDb();
+    const farmer = await FarmerDb.findOne({ userId: query.user_id });
+
+    const farmerContext = {
+      name: query.farmer_name,
+      district: query.district || 'Kerala',
+      crop: query.crop || 'Crop',
+      soilType: farmer?.soilType || 'Loamy',
+      farmSize: farmer?.farmSize || '2.5',
+      irrigation: farmer?.irrigationType || 'Well'
+    };
+
+    const draftPrompt = `You are an expert agricultural scientist advising a human agricultural specialist in Kerala.
+A farmer has submitted the following query:
+Farmer: ${farmerContext.name} (${farmerContext.district}, Kerala)
+Crop: ${farmerContext.crop}
+Soil Type: ${farmerContext.soilType}
+Farmer Question: "${query.query || query.query_text}"
+Initial AI Advisory given to farmer: "${query.ai_response || query.response}"
+
+Specific Expert Instruction/Query: "${prompt || customInstructions || 'Generate a comprehensive, scientifically sound response draft for this farmer with actionable advice, precautions, and diagnostic questions.'}"
+
+Please generate:
+1. DRAFT EXPERT RESPONSE: A professional, clear response draft that the specialist can review, edit, and send to the farmer.
+2. SUGGESTED QUESTIONS: 2-3 specific questions the expert should ask the farmer to verify diagnosis.
+3. KEY AGRICULTURAL FACTORS: Underlying disease, pest, or nutrient factors to consider.
+
+Keep advice safe and Kerala agricultural best-practice compliant.`;
+
+    const provider = ProviderFactory.getProvider();
+    let generatedDraft = '';
+
+    try {
+      if (provider.client && provider.client.chat) {
+        const completion = await provider.client.chat.completions.create({
+          model: provider.getModel ? provider.getModel() : 'gpt-4o-mini',
+          messages: [
+            { role: 'system', content: 'You are an agricultural research specialist assistant for AgriSaarthi in Kerala.' },
+            { role: 'user', content: draftPrompt }
+          ],
+          temperature: 0.7
+        });
+        generatedDraft = completion.choices[0].message.content;
+      } else {
+        throw new Error('LLM client unavailable');
+      }
+    } catch (e) {
+      console.warn('[generateExpertDraft] Using intelligent agricultural draft template:', e.message);
+      generatedDraft = `Draft Expert Response:
+Based on the symptoms you reported for your ${query.crop || 'crop'} in ${query.district || 'Kerala'}, this condition is likely related to foliar stress or nutrient deficiency under local humid conditions.
+
+Recommended Expert Steps:
+1. Closely inspect the underside of leaves for fungal lesions, rust spots, or pest vectors.
+2. Ensure clean drainage in the root zone to prevent fungal root rot.
+3. Spray organic Pseudomonas fluorescens (@ 20g per litre of water) as a safe biological control.
+4. If symptoms persist, please provide a clear close-up photograph of the affected leaf area for closer diagnosis.
+
+Suggested Questions for Farmer:
+- What is the current age of your crop?
+- When did you last apply organic or chemical fertilizers?`;
+    }
+
+    res.status(200).json({
+      success: true,
+      draft: generatedDraft,
+      data: {
+        draft: generatedDraft,
+        analysis: generatedDraft,
+        recommendedQuestions: [
+          'What is the current growth stage/age of your crop?',
+          'When was the last fertilizer or pesticide application?',
+          'Is the issue localized to few plants or spread across the entire plot?'
+        ],
+        queryId: query.id
+      },
+      queryId: query.id
+    });
+  } catch (error) {
+    console.error('generateExpertDraft error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const saveExpertNotes = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { notes, expertPrivateNotes } = req.body;
+
+    const QueryDb = getQueryDb();
+    const query = await QueryDb.findById(id);
+    if (!query) {
+      return res.status(404).json({ success: false, message: 'Query not found' });
+    }
+
+    const noteContent = notes !== undefined ? notes : expertPrivateNotes;
+
+    await QueryDb.findByIdAndUpdate(id, {
+      expert_private_notes: noteContent
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Private notes saved. These notes remain strictly confidential to experts and are never visible to the farmer.',
+      notes: noteContent
+    });
+  } catch (error) {
+    console.error('saveExpertNotes error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };

@@ -1,6 +1,7 @@
 import { getGovernmentSchemeDb } from '../models/GovernmentScheme.js';
 import { getSchemeApplicationDb } from '../models/SchemeApplication.js';
 import { defaultGovernmentSchemes } from '../data/defaultSchemes.js';
+import { getFarmerDb } from '../models/Farmer.js';
 
 export const getAllSchemes = async (req, res) => {
   try {
@@ -127,35 +128,7 @@ export const getMyApplications = async (req, res) => {
     const SchemeDb = getGovernmentSchemeDb();
 
     let apps = await ApplicationDb.find({ user_id });
-    
-    // If no applications exist for this farmer yet, create an active realistic demo application
-    // so that the farmer immediately sees rich applied status details at the side!
-    if (!apps || apps.length === 0) {
-      const demoScheme = defaultGovernmentSchemes[0]; // PM-KISAN
-      const shortCode = demoScheme.id.replace('scheme_', '').toUpperCase();
-      const demoApp = {
-        id: 'app_' + Math.random().toString(36).substring(2, 9),
-        reference_no: `AS-${shortCode}-849201`,
-        scheme_id: demoScheme.id,
-        schemeName: demoScheme.name,
-        user_id,
-        status: 'Under Verification',
-        stage: 2,
-        stage_title: 'Document Verification in Progress',
-        officer_notes: `Aadhaar e-KYC verified successfully. Land Patta verification in progress at ${req.user.district || 'Thrissur'} Block Krishi Bhavan.`,
-        office_assigned: `${req.user.district || 'Thrissur'} Block Krishi Bhavan`,
-        applicant_name: req.user.fullName || 'Registered Farmer',
-        applicant_phone: req.user.phone || '+91 9345838988',
-        land_size: '2.5 Acres',
-        survey_no: 'TN-412/1B',
-        aadhaar_last4: '8921',
-        details: 'Self-registered through PM-KISAN online portal. Direct Benefit Transfer installment scheduled.',
-        createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), // 3 days ago
-        updatedAt: new Date()
-      };
-      await ApplicationDb.create(demoApp);
-      apps = [demoApp];
-    }
+    if (!apps) apps = [];
 
     const enriched = [];
 
@@ -270,19 +243,317 @@ export const deleteScheme = async (req, res) => {
 export const deleteSchemeApplication = async (req, res) => {
   try {
     const { id } = req.params;
-    const user_id = req.user.id;
+    const user_id = req.user?.id;
     const ApplicationDb = getSchemeApplicationDb();
 
-    // Check if the application exists and belongs to the authenticated user
-    const app = await ApplicationDb.findOne({ id, user_id });
+    // Look for matching application by id, _id, or reference_no
+    let app = await ApplicationDb.findOne({ id });
     if (!app) {
-      return res.status(404).json({ success: false, message: 'Application not found or unauthorized' });
+      app = await ApplicationDb.findOne({ _id: id });
+    }
+    if (!app) {
+      app = await ApplicationDb.findOne({ reference_no: id });
     }
 
-    await ApplicationDb.deleteOne({ id, user_id });
-    res.status(200).json({ success: true, message: 'Application deleted successfully!' });
+    // Delete matching record if found
+    if (app) {
+      if (typeof ApplicationDb.deleteMany === 'function') {
+        if (app.id) await ApplicationDb.deleteMany({ id: app.id });
+        if (app._id && app._id !== app.id) await ApplicationDb.deleteMany({ _id: app._id });
+      } else if (typeof ApplicationDb.deleteOne === 'function') {
+        await ApplicationDb.deleteOne({ id: app.id || app._id });
+      }
+    } else {
+      // Direct deletion fallback
+      if (typeof ApplicationDb.deleteMany === 'function') {
+        await ApplicationDb.deleteMany({ id });
+        await ApplicationDb.deleteMany({ _id: id });
+      }
+    }
+
+    res.status(200).json({ success: true, message: 'Application cancelled successfully!' });
   } catch (error) {
     console.error('deleteSchemeApplication error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+/**
+ * Rule-based Eligibility & Scoring Engine for Government Agricultural Schemes
+ */
+export const evaluateSchemeEligibility = (scheme, profile) => {
+  const farmSize = parseFloat(profile.farmSize || 2.5);
+  const primaryCrop = (profile.primaryCrop || 'Banana').toLowerCase();
+  const farmingType = (profile.farmingType || 'Commercial').toLowerCase();
+  const district = (profile.district || 'Kottayam').toLowerCase();
+  const state = (profile.state || 'Kerala').toLowerCase();
+  const waterSource = (profile.waterSource || 'Borewell').toLowerCase();
+
+  let score = 50; // baseline
+  const reasons = [];
+  let eligibilityTier = 'Eligible';
+  let estimatedBenefit = scheme.subsidy_amount || 'Government Subsidy';
+  let actionRequired = 'Ready to apply online with Aadhaar and Land Patta/Chitta';
+  const sid = scheme.id;
+
+  // 1. PM-KISAN
+  if (sid === 'scheme_pmkisan') {
+    if (farmSize <= 5.0) {
+      score = 98;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push(`Landholding of ${farmSize} acres qualifies under small & marginal farmer ceiling (< 5 acres / 2 ha)`);
+      reasons.push('Guaranteed ₹6,000/year Direct Benefit Transfer (DBT) in 3 equal installments of ₹2,000');
+      reasons.push('Direct Aadhaar-seeded bank account electronic transfer');
+    } else {
+      score = 72;
+      eligibilityTier = 'Conditionally Eligible';
+      reasons.push(`Landholding of ${farmSize} acres exceeds standard smallholder threshold, requires institutional declaration`);
+      actionRequired = 'Submit non-exclusion self-declaration for institutional landholdings';
+    }
+    estimatedBenefit = '₹6,000 / Year (100% Direct Cash Transfer)';
+  }
+  // 2. PMFBY (Crop Insurance)
+  else if (sid === 'scheme_pmfby') {
+    const insuredCrops = ['paddy', 'rice', 'banana', 'cotton', 'maize', 'groundnut', 'sugarcane', 'vegetables', 'chilli', 'turmeric', 'pulses', 'wheat'];
+    const cropMatch = insuredCrops.some(c => primaryCrop.includes(c));
+    if (cropMatch) {
+      score = 96;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push(`Notified crop match: Cultivation of ${profile.primaryCrop || 'notified crop'} is covered for comprehensive yield loss`);
+      reasons.push('Safeguards against unseasonal heavy rains, floods, prolonged drought, and pest infestation');
+      reasons.push('Subsidized farmer premium: only 1.5% - 2% paid by farmer, rest absorbed by Government');
+    } else {
+      score = 75;
+      eligibilityTier = 'Eligible';
+      reasons.push('Covers all agricultural crops upon submitting localized Sowing Certificate from Krishi Bhavan');
+    }
+    estimatedBenefit = 'Up to 100% Crop Value Sum Insured on Yield Loss';
+  }
+  // 3. PKVY (Organic Farming)
+  else if (sid === 'scheme_pkvy') {
+    if (farmingType.includes('organic') || farmingType.includes('natural') || farmingType.includes('traditional')) {
+      score = 98;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push(`Top Priority Match: Your profile specifies ${profile.farmingType || 'Organic'} agriculture method`);
+      reasons.push('₹50,000 per hectare grant over 3 years directly for bio-fertilizers, vermicompost, and biopesticides');
+      reasons.push('Free PGS-India organic certification & guaranteed premium market linkages via Jaivik Kheti');
+    } else {
+      score = 65;
+      eligibilityTier = 'Conditionally Eligible';
+      reasons.push('Eligible if transitioning a cluster of at least 1-2 acres towards chemical-free organic cultivation');
+      actionRequired = 'Join or register local farmer cluster with Agricultural Extension Officer';
+    }
+    estimatedBenefit = '₹50,000 / Hectare (3-Year Organic Farming Subsidy)';
+  }
+  // 4. PMKSY (Micro Irrigation)
+  else if (sid === 'scheme_pmksy') {
+    if (farmSize <= 5.0) {
+      score = 94;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push('Qualifies for maximum 55% capital subsidy reserved for Small and Marginal Farmers');
+      reasons.push(`Water source (${profile.waterSource || 'Borewell'}) enables direct micro-irrigation manifold integration`);
+      reasons.push(`Drip irrigation conserves 40-60% water and boosts ${profile.primaryCrop || 'crop'} yield by 25%`);
+    } else {
+      score = 82;
+      eligibilityTier = 'Eligible';
+      reasons.push('Qualifies for 45% capital subsidy on commercial micro-irrigation installation');
+    }
+    estimatedBenefit = farmSize <= 5 ? '55% Capital Subsidy on Drip/Sprinkler' : '45% Capital Subsidy';
+  }
+  // 5. PM-KUSUM (Solar Pumps)
+  else if (sid === 'scheme_pmkusum') {
+    const isWaterProne = waterSource.includes('borewell') || waterSource.includes('well') || waterSource.includes('open') || waterSource.includes('rainfed');
+    if (isWaterProne) {
+      score = 94;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push('60% direct capital grant (30% Central + 30% State Govt) on solar agricultural pump systems');
+      reasons.push('Replaces costly diesel pumping sets and overcomes erratic rural 3-phase grid power cuts');
+      reasons.push('30% bank loan available via NABARD/Cooperative banks; farmer pays only 10% advance');
+    } else {
+      score = 80;
+      eligibilityTier = 'Eligible';
+      reasons.push('Eligible for standalone solar pump installation or solarizing existing electric pumps');
+    }
+    estimatedBenefit = '60% Total Government Subsidy (Farmer Pays 10%)';
+  }
+  // 6. KCC (Kisan Credit Card)
+  else if (sid === 'scheme_kcc') {
+    score = 92;
+    eligibilityTier = 'Highly Eligible';
+    reasons.push('Concessional 4% effective interest rate with 3% prompt repayment incentive');
+    reasons.push('Collateral-free credit limit up to ₹1.60 Lakhs for crop inputs, seeds, and fertilizer purchases');
+    reasons.push('Revolving credit facility accessible via RuPay Kisan ATM card at any bank ATM');
+    estimatedBenefit = 'Low-Interest Credit up to ₹3,00,000 at 4% Interest';
+  }
+  // 7. SHC (Soil Health Card)
+  else if (sid === 'scheme_shc') {
+    score = 95;
+    eligibilityTier = 'Highly Eligible';
+    reasons.push('100% Free scientific laboratory testing across 12 vital macro and micro soil nutrients');
+    reasons.push(`Targeted fertilizer recommendation for ${profile.primaryCrop || 'your crops'} to prevent expensive chemical over-use`);
+    reasons.push('Helps reduce input expenses by 15-25% while improving soil biological fertility');
+    estimatedBenefit = '100% Free Soil Testing & Scientific Advisory';
+  }
+  // 8. SMAM (Farm Mechanization)
+  else if (sid === 'scheme_smam') {
+    if (farmSize <= 5.0) {
+      score = 88;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push('Up to 50% direct DBT subsidy on power tillers, drone sprayers, and rotavators for small farmers');
+      reasons.push('Overcomes local farm labor shortage during key plowing and harvesting cycles');
+    } else {
+      score = 80;
+      eligibilityTier = 'Eligible';
+      reasons.push('40% direct machinery subsidy on tractors and mechanized farm implements');
+    }
+    estimatedBenefit = farmSize <= 5 ? '50% Subsidy on Machinery' : '40% Subsidy on Machinery';
+  }
+  // 9. Tamil Nadu Uzhavar Pathukappu Thittam
+  else if (sid === 'scheme_tn_uzhavar') {
+    const isTN = state.includes('tamil') || district.includes('coimbatore') || district.includes('thanjavur') || district.includes('madurai');
+    if (isTN) {
+      score = 92;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push('Full State Social Security Scheme eligibility for Tamil Nadu agricultural cultivators');
+      reasons.push('₹1,00,000 accidental insurance + monthly pension for elderly cultivators & child education grants');
+    } else {
+      score = 65;
+      eligibilityTier = 'Conditionally Eligible';
+      reasons.push('State-specific social security scheme. Similar welfare boards available across regional agricultural offices');
+    }
+    estimatedBenefit = '₹1,00,000 Insurance Cover + Monthly Pension & Education Aid';
+  }
+  // 10. KAVIADP
+  else if (sid === 'scheme_tn_kaviadp') {
+    const isTN = state.includes('tamil') || district.includes('coimbatore') || district.includes('thanjavur');
+    const isHorti = primaryCrop.includes('coconut') || primaryCrop.includes('banana') || primaryCrop.includes('vegetable');
+    if (isTN && isHorti) {
+      score = 91;
+      eligibilityTier = 'Highly Eligible';
+      reasons.push('100% Free distribution of high-yielding coconut saplings and horticultural seed kits');
+      reasons.push('100% subsidy for shallow borewells and community farm ponds in selected village panchayats');
+    } else {
+      score = 72;
+      eligibilityTier = 'Eligible';
+      reasons.push('Provides high-yielding saplings and water harvesting assets in participating village panchayats');
+    }
+    estimatedBenefit = '100% Free Saplings, Seed Kits & Water Harvesting Subsidy';
+  }
+  // 11. AIF (Agriculture Infrastructure Fund)
+  else if (sid === 'scheme_aif') {
+    if (farmSize >= 4.0 || farmingType.includes('commercial')) {
+      score = 84;
+      eligibilityTier = 'Eligible';
+      reasons.push('3% annual interest subvention on institutional loans up to ₹2 Crores for post-harvest setups');
+      reasons.push(`Prevents post-harvest distress sale of ${profile.primaryCrop || 'crops'} with cold room and ripening storage`);
+    } else {
+      score = 66;
+      eligibilityTier = 'Conditionally Eligible';
+      reasons.push('Accessible by forming or joining local FPOs (Farmer Producer Organizations)');
+    }
+    estimatedBenefit = '3% Annual Interest Subvention on Loans up to ₹2 Crores';
+  }
+  // 12. RKVY-RAFTAAR
+  else if (sid === 'scheme_rkvy') {
+    score = 78;
+    eligibilityTier = 'Eligible';
+    reasons.push('Seed grants up to ₹25 Lakhs for value-added farm processing and agri-technology incubation');
+    reasons.push('85%-90% non-repayable government funding with premier agri-university incubation');
+    estimatedBenefit = 'Up to ₹25 Lakhs Agri-Entrepreneurship Grant';
+  }
+
+  score = Math.min(99, Math.max(35, score));
+
+  return {
+    scheme_id: scheme.id,
+    scheme_name: scheme.name,
+    category: scheme.category,
+    scope: scheme.scope || 'Central Scheme',
+    matchScore: score,
+    eligibilityStatus: eligibilityTier,
+    isEligible: score >= 60,
+    reasons,
+    estimatedBenefit,
+    actionRequired,
+    application_link: scheme.application_link || scheme.official_link,
+    official_link: scheme.official_link,
+    portal_name: scheme.portal_name,
+    subsidy_amount: scheme.subsidy_amount
+  };
+};
+
+/**
+ * Controller to fetch AI/Rule-based Scheme Recommendations for a Farmer
+ */
+export const getSchemeRecommendations = async (req, res) => {
+  try {
+    const user_id = req.user?.id;
+    let farmerProfile = {};
+
+    // 1. Fetch farmer profile if user exists
+    if (user_id) {
+      const FarmerDb = getFarmerDb();
+      const farmerDoc = await FarmerDb.findOne({ userId: user_id });
+      if (farmerDoc) {
+        farmerProfile = { ...farmerDoc };
+      }
+    }
+
+    // 2. Merge overrides from query or body
+    const overrides = req.method === 'POST' ? req.body : req.query;
+    const resolvedProfile = {
+      fullName: overrides.fullName || req.user?.fullName || farmerProfile.fullName || 'Farmer Applicant',
+      district: overrides.district || req.user?.district || farmerProfile.district || 'Kottayam',
+      state: overrides.state || farmerProfile.state || 'Kerala',
+      farmSize: parseFloat(overrides.farmSize || farmerProfile.farmSize || 2.5),
+      primaryCrop: overrides.primaryCrop || farmerProfile.primaryCrop || 'Banana',
+      farmingType: overrides.farmingType || req.user?.farmingType || farmerProfile.farmingType || 'Commercial',
+      waterSource: overrides.waterSource || farmerProfile.waterSource || 'Borewell',
+      village: overrides.village || farmerProfile.village || 'Kumarakom'
+    };
+
+    // Calculate Land Holding Category
+    if (resolvedProfile.farmSize <= 2.5) {
+      resolvedProfile.landCategory = 'Marginal Farmer (< 2.5 Acres / 1 Hectare)';
+    } else if (resolvedProfile.farmSize <= 5.0) {
+      resolvedProfile.landCategory = 'Small Farmer (2.5 - 5 Acres / 1 - 2 Hectares)';
+    } else {
+      resolvedProfile.landCategory = 'Medium / Large Farmer (> 5 Acres)';
+    }
+
+    // 3. Fetch all schemes from database
+    const SchemeDb = getGovernmentSchemeDb();
+    let schemes = await SchemeDb.find({});
+    if (!schemes || schemes.length === 0) {
+      schemes = defaultGovernmentSchemes;
+    }
+
+    // 4. Run eligibility evaluation on each scheme
+    const evaluatedList = schemes.map(sch => {
+      const evalResult = evaluateSchemeEligibility(sch, resolvedProfile);
+      return {
+        ...sch,
+        ...evalResult
+      };
+    });
+
+    // 5. Sort by matchScore descending
+    evaluatedList.sort((a, b) => b.matchScore - a.matchScore);
+
+    // Top recommended = first 3-4 schemes with matchScore >= 85
+    const topRecommendations = evaluatedList.filter(s => s.matchScore >= 85).slice(0, 4);
+
+    res.status(200).json({
+      success: true,
+      farmerProfile: resolvedProfile,
+      totalEvaluated: evaluatedList.length,
+      topCount: topRecommendations.length,
+      topRecommendations,
+      allRecommendations: evaluatedList
+    });
+  } catch (error) {
+    console.error('getSchemeRecommendations error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+

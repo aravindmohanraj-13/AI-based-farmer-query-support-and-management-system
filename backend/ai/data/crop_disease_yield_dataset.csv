@@ -1,0 +1,35 @@
+crop,district,temperature,humidity,rainfall,soil_ph,disease_risk,pest_risk,yield_tons_per_ha,recommended_action
+Banana,Kottayam,28.5,88.0,240.0,5.2,High,High,8.45,Apply 1% Bordeaux mixture or Propiconazole 25 EC (1 ml/L); apply dolomite for soil acidity
+Banana,Thrissur,29.0,76.0,160.0,6.2,Medium,High,11.20,Foliar spray of Pseudomonas fluorescens (20g/L); apply NPK 200:200:400g
+Banana,Palakkad,34.0,62.0,90.0,6.8,Low,Low,9.80,Ensure regular basin irrigation; inspect for thrips and spider mites
+Coconut,Alappuzha,27.5,92.0,290.0,5.0,High,High,7.20,Clean rotting crown tissue; apply 1% Bordeaux paste for Bud Rot
+Coconut,Kottayam,28.0,84.0,210.0,5.8,High,High,9.10,Place Mancozeb sachets or Trichoderma harzianum (50g) in crown axils
+Coconut,Kozhikode,30.5,78.0,175.0,6.5,Medium,High,10.80,Apply 500g N 320g P 1200g K annually; pre-monsoon root feeding
+Coconut,Kasargod,31.0,70.0,120.0,6.7,Low,Low,11.50,Apply organic compost and neem cake around root basin
+Paddy,Palakkad,32.0,85.0,195.0,6.4,Medium,High,5.80,Spray Tricyclazole 75 WP @ 2g/L for Rice Blast; avoid excessive urea
+Paddy,Alappuzha,26.5,90.0,280.0,4.8,High,High,4.20,Lime application (150 kg/acre) to correct soil acidity; drain excess water
+Paddy,Ernakulam,29.5,82.0,210.0,6.0,High,High,5.10,Treat seeds with Pseudomonas; spray Carbendazim at first sign of sheath blight
+Paddy,Thrissur,30.0,74.0,140.0,6.5,Low,Low,6.40,Maintain 5cm standing water during panicle stage; top-dress potash
+Rubber,Kottayam,27.0,89.0,310.0,4.9,High,High,1.80,Aerial/ground spray of 1% Bordeaux mixture for abnormal leaf fall
+Rubber,Pathanamthitta,26.5,91.0,330.0,5.1,High,High,1.75,Apply copper oxychloride paste on tapping panel for panel rot
+Rubber,Kollam,29.0,78.0,180.0,5.6,Medium,High,2.20,Apply NPK 10:10:15 mixture @ 450g per tree; ensure rain-guarding
+Tomato,Wayanad,24.0,82.0,160.0,6.2,Medium,High,14.50,Prune lower foliage; spray Mancozeb @ 2g/L for Early Blight prevention
+Tomato,Idukki,22.0,86.0,185.0,5.9,High,High,13.80,Spray Copper Oxychloride 50 WP @ 2.5g/L; inspect for bacterial wilt
+Tomato,Palakkad,33.0,58.0,75.0,7.1,Low,Low,16.20,Drip irrigation recommended; monitor for whiteflies and leaf curl virus
+Chilli,Thrissur,31.0,80.0,130.0,6.3,Medium,High,3.10,Spray Neem oil emulsion (2%) or Imidacloprid 17.8 SL for Thrips/Leaf curl
+Chilli,Kottayam,29.0,87.0,220.0,5.4,High,High,2.40,Ensure raised nursery beds to prevent damping-off; apply Trichoderma
+Chilli,Palakkad,35.0,52.0,60.0,7.2,Low,Low,3.80,Regular morning watering; grow barrier crops like maize to block vector aphids
+Cardamom,Idukki,21.0,94.0,340.0,5.2,High,High,0.32,Apply 1% Bordeaux mixture for capsule rot (Azhukal disease); clear shade
+Cardamom,Wayanad,20.5,92.0,310.0,5.5,High,High,0.35,Drench basins with Copper Oxychloride (0.2%); inspect for thrips
+Pepper,Wayanad,23.5,91.0,320.0,5.3,High,High,1.20,Drench vine base with 1% Bordeaux mixture for Quick Wilt (Phytophthora)
+Pepper,Idukki,22.5,88.0,260.0,5.6,High,High,1.40,Apply Trichoderma-enriched farmyard manure (5 kg/vine) before monsoon
+Pepper,Kozhikode,28.0,79.0,170.0,6.1,Medium,High,1.80,Foliar spray with Akomin (0.4%) or Potassium phosphonate at berry formation
+Arecanut,Kasargod,28.0,93.0,330.0,5.4,High,High,2.10,Tie plastic covers or spray 1% Bordeaux mixture for Koleroga (fruit rot)
+Arecanut,Kannur,29.5,86.0,250.0,5.8,High,High,2.40,Clear fallen nuts from basins; spray Copper Oxychloride (2g/L)
+Arecanut,Wayanad,25.0,84.0,190.0,6.0,Medium,High,2.70,Apply 100g N 40g P 140g K per palm; inspect for spindle bug
+Tapioca,Kottayam,30.0,75.0,150.0,5.8,Low,Low,24.00,Practice crop rotation; rouging of mosaic-affected plants
+Tapioca,Kollam,31.0,72.0,135.0,6.1,Low,Low,25.50,Apply NPK 100:50:100 kg/ha in two split applications
+Ginger,Wayanad,24.0,93.0,310.0,5.2,High,High,18.00,Drench seed rhizomes with Mancozeb (0.3%); ensure slope drainage for Soft Rot
+Ginger,Idukki,23.0,90.0,280.0,5.5,High,High,19.50,Incorporate Trichoderma harzianum @ 50 kg/ha with compost before planting
+Turmeric,Palakkad,32.0,78.0,140.0,6.5,Medium,High,22.00,Spray Mancozeb (2g/L) for leaf spot disease; mulch with green leaves
+Turmeric,Kozhikode,29.0,84.0,210.0,6.0,Medium,High,21.00,Apply 60 kg N, 50 kg P2O5, 120 kg K2O per hectare; soil earthing-up

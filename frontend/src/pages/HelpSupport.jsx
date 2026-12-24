@@ -615,7 +615,7 @@ export default function HelpSupport() {
     { q: 'How do I change the application language?', a: 'Go to Settings from the bottom sidebar link. Under General Settings, choose your preferred dialect from the Language dropdown. The interface will update instantly.' },
     { q: 'How do I upload a profile picture?', a: 'Navigate to the Profile page, enter edit mode, and click the Upload Photo button under the avatar placeholder. Ensure the image is under 5 MB in size, then click Save Changes.' },
     { q: 'How do I view crop prices?', a: 'Select the Crop Market Price Tracker in the sidebar. Choose your crop and district filters to render dynamic analytics graphs, historical statistics, and recent price changes.' },
-    { q: 'How do I contact customer support?', a: 'You can phone our toll-free customer care line (+91 1800-123-4567), message WhatsApp support (+91 98765-43210), or fill in the support ticket form on this page.' },
+    { q: 'How do I contact customer support?', a: 'You can email our support team at agrisaarthi6@gmail.com, message WhatsApp support (+91 98765-43210), or fill in the support ticket form on this page.' },
     { q: 'How do I reset my password?', a: 'Open the Settings page, navigate to the Privacy & Security tab, enter your current password along with the new selection details, and save your preferences.' }
   ];
 
@@ -754,9 +754,10 @@ export default function HelpSupport() {
                 </div>
 
                 <div className="flex flex-col gap-2.5 font-mono text-[10px] text-slate-300">
-                  <span className="flex items-center gap-2"><Phone className="w-3.5 h-3.5 text-emerald-400" /> +91 1800-123-4567</span>
                   <span className="flex items-center gap-2"><MessageSquare className="w-3.5 h-3.5 text-emerald-400" /> +91 98765-43210</span>
-                  <span className="flex items-center gap-2"><Mail className="w-3.5 h-3.5 text-emerald-400" /> support@agrisaarthi.ai</span>
+                  <a href="mailto:agrisaarthi6@gmail.com" className="flex items-center gap-2 text-slate-300 hover:text-emerald-400 transition-colors">
+                    <Mail className="w-3.5 h-3.5 text-emerald-400" /> agrisaarthi6@gmail.com
+                  </a>
                 </div>
 
                 <button
@@ -837,54 +838,56 @@ export default function HelpSupport() {
         </div>
       )}
 
-      {/* Contact & Helpline Cards */}
+      {/* Contact & Support Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
         
         {/* Contact Support desk card */}
         <div className="glass-panel rounded-3xl p-6 flex flex-col gap-4">
           <span className="text-xs uppercase font-mono tracking-widest text-emerald-400 font-bold border-b border-emerald-950/20 pb-2.5 flex items-center gap-1.5">
-            <Phone className="w-4 h-4" /> {t('help.cardTitle')}
+            <Mail className="w-4 h-4" /> {t('help.cardTitle') || 'Contact Support'}
           </span>
 
           <div className="flex flex-col gap-3 font-normal text-slate-300">
             <div className="flex items-start gap-2.5">
-              <Phone className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>Customer Care: +91 1800-123-4567</span>
+              <Mail className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <span>
+                Support Email: {' '}
+                <a href="mailto:agrisaarthi6@gmail.com" className="text-emerald-400 hover:underline font-semibold font-mono">
+                  agrisaarthi6@gmail.com
+                </a>
+              </span>
             </div>
             <div className="flex items-start gap-2.5">
               <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>WhatsApp Support: +91 98765-43210</span>
             </div>
             <div className="flex items-start gap-2.5">
-              <Mail className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>Email: support@agrisaarthi.ai</span>
-            </div>
-            <div className="flex items-start gap-2.5">
               <Clock className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>Support Hours: Monday – Saturday, 9:00 AM – 6:00 PM</span>
-            </div>
-            <div className="flex items-start gap-2.5">
-              <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>Address: AgriSaarthi AI Support Center, Kerala, India</span>
             </div>
           </div>
         </div>
 
-        {/* Highlighted Emergency Helpline info card */}
-        <div className="glass-panel rounded-3xl p-6 border-2 border-amber-500/25 flex flex-col gap-4">
-          <span className="text-xs uppercase font-mono tracking-widest text-amber-400 font-bold border-b border-amber-500/10 pb-2.5 flex items-center gap-1.5">
-            <AlertOctagon className="w-4 h-4 text-amber-400" /> {t('help.emergency')}
+        {/* Agricultural Advisory Emergency Card */}
+        <div className="glass-panel rounded-3xl p-6 border-2 border-emerald-500/25 flex flex-col gap-4">
+          <span className="text-xs uppercase font-mono tracking-widest text-emerald-400 font-bold border-b border-emerald-500/15 pb-2.5 flex items-center gap-1.5">
+            <AlertOctagon className="w-4 h-4 text-emerald-400" /> {t('help.emergency') || 'Emergency Support'}
           </span>
 
           <div className="flex flex-col gap-3.5">
-            <div className="flex flex-col">
-              <span className="text-[10px] uppercase font-mono text-slate-500">Toll-Free Helpline</span>
-              <span className="text-lg font-extrabold text-amber-400 font-mono mt-0.5">1800-180-1551</span>
+            <div className="flex flex-col gap-1">
+              <strong className="text-slate-200">🌱 Agricultural Advisory Team</strong>
+              <span className="text-[11px] font-medium text-slate-400 leading-normal">Emergency Farming & Crop Protection Assistance</span>
             </div>
 
             <div className="border-t border-emerald-950/15 pt-3 flex flex-col gap-1">
-              <strong className="text-slate-200">🌱 Kerala Agriculture Department</strong>
-              <span className="text-[11px] font-medium text-slate-400 leading-normal">Emergency Farming & Crop Protection Assistance</span>
+              <span className="text-[10px] uppercase font-mono text-slate-400">Direct Support Email</span>
+              <a 
+                href="mailto:agrisaarthi6@gmail.com" 
+                className="text-base font-extrabold text-emerald-400 hover:underline flex items-center gap-1.5 font-mono mt-0.5"
+              >
+                <Mail className="w-4 h-4" /> agrisaarthi6@gmail.com
+              </a>
             </div>
           </div>
         </div>

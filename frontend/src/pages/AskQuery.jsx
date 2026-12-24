@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
@@ -11,11 +12,21 @@ import {
 export default function AskQuery() {
   const { token, user } = useAuth();
   const { t, locale } = useI18n();
+  const location = useLocation();
   
   const [queryText, setQueryText] = useState('');
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [selectedCrop, setSelectedCrop] = useState('');
+
+  useEffect(() => {
+    if (location?.state?.initialQuery) {
+      setQueryText(location.state.initialQuery);
+    }
+    if (location?.state?.crop) {
+      setSelectedCrop(location.state.crop);
+    }
+  }, [location?.state]);
   
   // Real Audio MediaRecorder State
   const [isRecording, setIsRecording] = useState(false);

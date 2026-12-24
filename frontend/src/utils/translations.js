@@ -1,3 +1,5 @@
+import { landingTranslations } from '../locales/landingTranslations';
+
 export const translations = {
   "en": {
     "common": {
@@ -405,7 +407,7 @@ export const translations = {
       "cardTitle": "Contact Support Desk",
       "phone": "Customer Care: +91 1800-123-4567",
       "whatsapp": "WhatsApp Support: +91 98765-43210",
-      "email": "Email: support@agrisaarthi.ai",
+      "email": "Email: agrisaarthi6@gmail.com",
       "hours": "Support Hours: Monday – Saturday, 9:00 AM – 6:00 PM",
       "address": "Address: AgriSaarthi AI Support Center, Kerala, India",
       "quickHelp": "Quick Help Guides",
@@ -999,7 +1001,7 @@ export const translations = {
       "cardTitle": "ബന്ധപ്പെടാനുള്ള വിവരങ്ങൾ",
       "phone": "കസ്റ്റമർ കെയർ: +91 1800-123-4567",
       "whatsapp": "വാട്സ്ആപ്പ് സപ്പോർട്ട്: +91 98765-43210",
-      "email": "ഇമെയിൽ: support@agrisaarthi.ai",
+      "email": "ഇമെയിൽ: agrisaarthi6@gmail.com",
       "hours": "സപ്പോർട്ട് സമയം: തിങ്കൾ - ശനി, രാവിലെ 9:00 - വൈകുന്നേരം 6:00",
       "address": "വിലാസം: അഗ്രിസാരഥി എഐ സപ്പോർട്ട് സെന്റർ, കേരളം, ഇന്ത്യ",
       "quickHelp": "പെട്ടെന്നുള്ള സഹായ ഗൈഡുകൾ",
@@ -1595,7 +1597,7 @@ export const translations = {
       "cardTitle": "தொடர்பு ஆதரவு மையம்",
       "phone": "வாடிக்கையாளர் சேவை: +91 1800-123-4567",
       "whatsapp": "வாட்ஸ்அப் ஆதரவு: +91 98765-43210",
-      "email": "மின்னஞ்சல்: support@agrisaarthi.ai",
+      "email": "மின்னஞ்சல்: agrisaarthi6@gmail.com",
       "hours": "ஆதரவு நேரம்: திங்கள் – சனி, காலை 9:00 – மாலை 6:00",
       "address": "முகவரி: அக்ரிசாரதி ஏஐ ஆதரவு மையம், கேரளா, இந்தியா",
       "quickHelp": "விரைவு உதவி வழிகாட்டிகள்",
@@ -2190,7 +2192,7 @@ export const translations = {
       "cardTitle": "మద్దతు డెస్క్",
       "phone": "కస్టమర్ కేర్: +91 1800-123-4567",
       "whatsapp": "వాట్సాప్ సపోర్ట్: +91 98765-43210",
-      "email": "ఈమెయిల్: support@agrisaarthi.ai",
+      "email": "ఈమెయిల్: agrisaarthi6@gmail.com",
       "hours": "మద్దతు సమయం: సోమవారం – శనివారం, ఉదయం 9:00 – సాయంత్రం 6:00",
       "address": "చిరునామా: అగ్రిసారథి AI సపోర్ట్ సెంటర్, కేరళ, భారతదేశం",
       "quickHelp": "త్వరిత సహాయ మార్గదర్శకాలు",
@@ -2784,7 +2786,7 @@ export const translations = {
       "cardTitle": "आधिकारिक सहायता डेस्क",
       "phone": "ग्राहक सेवा: +91 1800-123-4567",
       "whatsapp": "WhatsApp सहायता: +91 98765-43210",
-      "email": "ईमेल: support@agrisaarthi.ai",
+      "email": "ईमेल: agrisaarthi6@gmail.com",
       "hours": "सहायता समय: सोमवार - शनिवार, सुबह 9:00 - शाम 6:00",
       "address": "पता: एग्रीसारथी एआई सपोर्ट सेंटर, केरल, भारत",
       "quickHelp": "त्वरित सहायता गाइड",
@@ -3378,7 +3380,7 @@ export const translations = {
       "cardTitle": "ಅಧಿಕೃತ ಸಹಾಯ ಕೇಂದ್ರ",
       "phone": "ಗ್ರಾಹಕ ಸೇವೆ: +91 1800-123-4567",
       "whatsapp": "ವಾಟ್ಸಾಪ್ ಬೆಂಬಲ: +91 98765-43210",
-      "email": "ಇಮೇಲ್: support@agrisaarthi.ai",
+      "email": "ಇಮೇಲ್: agrisaarthi6@gmail.com",
       "hours": "ಬೆಂಬಲ ಸಮಯ: ಸೋಮವಾರ - ಶನಿವಾರ, ಬೆಳಗ್ಗೆ 9:00 - ಸಂಜೆ 6:00",
       "address": "ವಿಳಾಸ: ಅಗ್ರಿಸಾರಥಿ AI ಬೆಂಬಲ ಕೇಂದ್ರ, ಕರಳ, ಭಾರತ",
       "quickHelp": "ತ್ವರಿತ ಸಹಾಯ ಮಾರ್ಗದರ್ಶಿಗಳು",
@@ -3567,3 +3569,12 @@ export const translations = {
     }
   }
 };
+
+Object.keys(landingTranslations).forEach((lang) => {
+  if (translations[lang]) {
+    translations[lang].landing = {
+      ...(translations[lang].landing || {}),
+      ...landingTranslations[lang]
+    };
+  }
+});

@@ -559,7 +559,6 @@ class AIService {
       farmerContext: contextParams,
       image
     });
-
     return {
       mode: advice.mode,
       crop: contextParams.primaryCrop || advice.crop || 'Unknown',
@@ -571,6 +570,292 @@ class AIService {
       response: advice.answer,
       knowledgeSources: advice.sources || [],
       diagnostics: advice.diagnostics
+    };
+  }
+
+  /**
+   * 9. RECOMMEND CROPS: AI-Driven Multi-Factor Crop Recommendation
+   */
+  async recommendCrops({
+    farmerProfile = {},
+    location = '',
+    weatherData = {},
+    season = '',
+    language = 'en'
+  }) {
+    const district = farmerProfile.district || location || 'Kottayam';
+    const soilType = farmerProfile.soilType || 'Loamy';
+    const farmSize = farmerProfile.farmSize || '2.5';
+    const irrigationType = farmerProfile.irrigationType || 'Well';
+    const primaryCrop = farmerProfile.primaryCrop || 'Coconut';
+    const farmingType = farmerProfile.farmingType || 'Conventional / Integrated';
+    const selectedSeason = season || 'Kharif / Monsoon';
+
+    const temp = weatherData.temp || weatherData.temperature || 28;
+    const humidity = weatherData.humidity || 80;
+    const rainfall = weatherData.rainfall || 25;
+    const condition = weatherData.condition || 'Cloudy / Humid';
+
+    const provider = this.getProvider();
+    console.log(`[AIService:recommendCrops] Provider: ${provider.name} | District: ${district} | Season: ${selectedSeason} | Soil: ${soilType}`);
+
+    const prompt = `You are an expert agricultural crop recommendation assistant specializing in South Indian and Kerala agro-climatic zones.
+
+Analyze the farmer's available farming details, location, current weather information, forecast if available, and farming season.
+
+Recommend crops that may be suitable for the farmer's conditions.
+
+Consider:
+- soil type: ${soilType}
+- farm size: ${farmSize} acres
+- irrigation: ${irrigationType}
+- location / district: ${district} (Kerala)
+- current crop: ${primaryCrop}
+- farming type: ${farmingType}
+- season: ${selectedSeason}
+- current temperature: ${temp}°C
+- rainfall: ${rainfall} mm
+- humidity: ${humidity}%
+- weather condition: ${condition}
+
+CRITICAL RULES:
+- For every recommended crop, explain why it may be suitable.
+- Do not invent farmer information.
+- Do not invent weather information.
+- Do not invent agricultural facts.
+- Do not guarantee crop success or yield.
+- If important information is missing, clearly mention it in missingInformation.
+- Recommend between 3 to 5 realistic, high-potential crops suitable for this farmer's specific agro-climatic zone.
+
+Respond ONLY with a valid JSON object matching this schema:
+{
+  "summary": "1-2 sentence overview of agro-climatic alignment for this farm and season",
+  "missingInformation": ["List any missing data that would further refine recommendation"],
+  "disclaimer": "These recommendations are AI-assisted agricultural suggestions based on available farm and weather inputs. They do not guarantee crop success or yield.",
+  "recommendations": [
+    {
+      "cropName": "Crop Name (e.g. Paddy / Banana / Pepper / Coconut / Ginger / Tapioca / Cardamom)",
+      "suitability": "Highly Suitable" | "Suitable" | "Potentially Suitable",
+      "whyRecommended": [
+        "Specific point on soil and root zone suitability",
+        "Specific point on water requirement and irrigation alignment",
+        "Specific point on seasonal and weather match"
+      ],
+      "weatherConsideration": "Explanation of temperature (${temp}°C), humidity (${humidity}%), and rainfall (${rainfall}mm) suitability.",
+      "seasonConsideration": "Explanation of why this crop aligns with ${selectedSeason}.",
+      "waterRequirement": "e.g. Moderate (600-800 mm) or High (1200-1400 mm) or Low",
+      "growingPeriod": "e.g. 110-130 days or Perennial or 9-11 months",
+      "importantConsiderations": "Key agronomic caution (spacing, drainage, pest alert, shade, or intercropping potential)."
+    }
+  ]
+}`;
+
+    try {
+      if (provider.isAvailable()) {
+        const jsonResult = await provider.generateJSON(prompt, {
+          systemPrompt: 'You are a senior agronomist at an agricultural university specializing in tropical crop recommendations.',
+          temperature: 0.2
+        });
+
+        if (jsonResult && Array.isArray(jsonResult.recommendations) && jsonResult.recommendations.length > 0) {
+          return {
+            success: true,
+            provider: provider.name,
+            model: provider.getModel ? provider.getModel() : 'AI Model',
+            ...jsonResult
+          };
+        }
+      }
+    } catch (e) {
+      console.warn(`[AIService:recommendCrops] Primary provider error: ${e.message}. Using Kerala Agronomic Knowledge Engine fallback.`);
+    }
+
+    // Fallback: Deterministic agro-climatic recommendation engine
+    return this.getLocalCropRecommendations({
+      district,
+      soilType,
+      farmSize,
+      irrigationType,
+      primaryCrop,
+      season: selectedSeason,
+      temp,
+      humidity,
+      rainfall,
+      condition
+    });
+  }
+
+  /**
+   * Deterministic Kerala Agro-Climatic Recommendation Fallback
+   */
+  getLocalCropRecommendations({
+    district = 'Kottayam',
+    soilType = 'Loamy',
+    farmSize = '2.5',
+    irrigationType = 'Well',
+    primaryCrop = 'Coconut',
+    season = 'Kharif / Monsoon',
+    temp = 28,
+    humidity = 80,
+    rainfall = 25,
+    condition = 'Cloudy / Humid'
+  }) {
+    const isHillDistrict = ['Wayanad', 'Idukki'].includes(district);
+    const isPlainsOrWetland = ['Palakkad', 'Alappuzha', 'Kottayam'].includes(district);
+    const isHighRainfall = rainfall > 30 || humidity > 85;
+
+    let recs = [];
+
+    if (isHillDistrict) {
+      recs = [
+        {
+          cropName: 'Black Pepper (Karimunda / Panniyur)',
+          suitability: 'Highly Suitable',
+          whyRecommended: [
+            `Laterite and forest loam soils in ${district} provide ideal drainage and acidity for pepper vines.`,
+            `High relative humidity (${humidity}%) promotes lateral branch flushes and spike setting.`,
+            `Excellent for intercropping on existing live support trees or shade trees.`
+          ],
+          weatherConsideration: `Current temperature (${temp}°C) and misty humid conditions (${humidity}%) create an optimal tropical microclimate for pepper berries.`,
+          seasonConsideration: `${season} is ideal for training runner vines and applying organic neem cake mulching.`,
+          waterRequirement: 'Moderate to High (1800 - 2500 mm annual rainfall, well-supported by regional precipitation)',
+          growingPeriod: 'Perennial (First harvest in 3rd year, economic yield up to 20 years)',
+          importantConsiderations: 'Provide good surface drainage on hill slopes to avert Phytophthora foot rot during intense monsoon weeks.'
+        },
+        {
+          cropName: 'Cardamom (Small / Malabar Variety)',
+          suitability: soilType.toLowerCase().includes('laterite') || soilType.toLowerCase().includes('loam') ? 'Highly Suitable' : 'Suitable',
+          whyRecommended: [
+            `Thrives in the cool, elevated climate of ${district} with organic-rich loamy soil.`,
+            `Requires shaded conditions under tree canopies which matches hilly agro-forestry systems.`,
+            `High economic value crop for medium-to-large farm plots (${farmSize} acres).`
+          ],
+          weatherConsideration: `Requires continuous cool moisture; current humidity of ${humidity}% prevents capsule desiccation.`,
+          seasonConsideration: `${season} supports steady vegetative growth and tiller formation without scorching sunlight.`,
+          waterRequirement: 'High (Frequent humid moisture; sensitive to drought stress)',
+          growingPeriod: 'Perennial (Bearing starts from 3rd year)',
+          importantConsiderations: 'Ensure 50-60% filtered shade canopy and maintain rich humic mulch around root clumps.'
+        },
+        {
+          cropName: 'Ginger (Rio-de-Janeiro / Maran)',
+          suitability: 'Suitable',
+          whyRecommended: [
+            `Well-drained hill slopes of ${district} prevent water stagnation in rhizome beds.`,
+            `Compatible with ${irrigationType} supplemental watering and organic mulching.`,
+            `High market demand in local spice auction mandis.`
+          ],
+          weatherConsideration: `Temperature of ${temp}°C supports robust sprouting and tiller development.`,
+          seasonConsideration: `Monsoon rainfall facilitates rapid rhizome expansion without artificial irrigation.`,
+          waterRequirement: 'Moderate (1500 mm, requires moist soil with zero waterlogging)',
+          growingPeriod: '8 - 9 months (Short-term annual rotation)',
+          importantConsiderations: 'Practice seed rhizome hot water treatment and apply Trichoderma-enriched compost to prevent soft rot.'
+        }
+      ];
+    } else if (isPlainsOrWetland) {
+      recs = [
+        {
+          cropName: 'Banana (Nendran / Robusta)',
+          suitability: 'Highly Suitable',
+          whyRecommended: [
+            `Fertile alluvial and loamy soils in ${district} provide deep root anchoring and potassium availability.`,
+            `Well-supported by existing ${irrigationType} irrigation source during dry spells.`,
+            `Proven high commercial demand in local markets and festival seasons.`
+          ],
+          weatherConsideration: `Current warm humidity (${temp}°C, ${humidity}%) accelerates leaf emergence and bunch development.`,
+          seasonConsideration: `${season} offers abundant natural rainfall, drastically lowering pumping power costs.`,
+          waterRequirement: 'High (2000 - 2500 mm, requires frequent moisture at flowering stage)',
+          growingPeriod: '10 - 11 months (Annual crop cycle)',
+          importantConsiderations: 'Ensure wind-break propping with bamboo poles during stormy monsoon showers to prevent pseudo-stem snapping.'
+        },
+        {
+          cropName: 'Paddy (Uma / Jyothi / Kanchana)',
+          suitability: irrigationType.toLowerCase().includes('canal') || isHighRainfall ? 'Highly Suitable' : 'Suitable',
+          whyRecommended: [
+            `Traditional wetland/lowland staple for ${district} with clay-loam water-retentive basins.`,
+            `Matches seasonal monsoon precipitation (${rainfall} mm) and available field bunds.`,
+            `Strong government minimum support price (MSP) procurement backing via Supplyco.`
+          ],
+          weatherConsideration: `Warm humid climate (${temp}°C, ${humidity}%) favors tillering and panicle initiation.`,
+          seasonConsideration: `${season} is the prime Kharif (Virippu / Mundakan) cultivation season across Kerala.`,
+          waterRequirement: 'Very High (Submerged basin moisture during vegetative stages)',
+          growingPeriod: '115 - 130 days (Medium duration)',
+          importantConsiderations: 'Maintain systematic weed control and avoid excessive nitrogen application during peak rains to prevent sheath blight.'
+        },
+        {
+          cropName: 'Tapioca / Cassava (M-4 / Vellayani Hraswa)',
+          suitability: 'Suitable',
+          whyRecommended: [
+            `Hardy root tuber that performs reliably on ${soilType} soils with minimal maintenance.`,
+            `Highly drought-tolerant once established, requiring minimal reliance on ${irrigationType}.`,
+            `Excellent household food security and dependable local starch mandi demand.`
+          ],
+          weatherConsideration: `Warm temperature of ${temp}°C promotes root tuberization.`,
+          seasonConsideration: `Planting during ${season} ensures quick rooting from setts without irrigation distress.`,
+          waterRequirement: 'Low to Moderate (Rainfed friendly, highly resilient)',
+          growingPeriod: '6 - 9 months depending on variety',
+          importantConsiderations: 'Mount setts on 30cm raised mounds or ridges to enable free tuber swelling and easy harvesting.'
+        }
+      ];
+    } else {
+      recs = [
+        {
+          cropName: 'Coconut (West Coast Tall / D×T Hybrid)',
+          suitability: 'Highly Suitable',
+          whyRecommended: [
+            `Core agro-forestry staple in ${district}, well adapted to coastal and midland soils.`,
+            `Deep rooting system takes advantage of ${irrigationType} during summer dry periods.`,
+            `Offers year-round sustainable income and multiple byproduct revenue streams.`
+          ],
+          weatherConsideration: `Equable coastal temperature (${temp}°C) and steady humidity (${humidity}%) support regular inflorescence opening.`,
+          seasonConsideration: `${season} allows organic manure incorporation and basin opening for rain capture.`,
+          waterRequirement: 'Moderate (Requires 40-50 liters/palm/day during dry months)',
+          growingPeriod: 'Perennial (Lifespan 60+ years, monthly nut harvests)',
+          importantConsiderations: 'Apply 1% Bordeaux mixture on palms before heavy rains as a prophylactic measure against bud rot.'
+        },
+        {
+          cropName: 'Banana (Nendran / Grand Naine)',
+          suitability: 'Highly Suitable',
+          whyRecommended: [
+            `Excels as an intercrop in coconut orchards under partial sunlight.`,
+            `Responsive to organic compost and ${irrigationType} irrigation facilities.`,
+            `Steady weekly demand in regional markets.`
+          ],
+          weatherConsideration: `Warm humid conditions (${temp}°C) promote rapid vegetative growth.`,
+          seasonConsideration: `Monsoon planting provides effortless establishment without transplanting shock.`,
+          waterRequirement: 'High (Frequent moist soil without stagnant ponding)',
+          growingPeriod: '10 - 11 months',
+          importantConsiderations: 'Mound soil around the rhizome base every 60 days to stabilize against monsoon winds.'
+        },
+        {
+          cropName: 'Turmeric (Prathibha / Alleppey Supreme)',
+          suitability: 'Suitable',
+          whyRecommended: [
+            `High curcumin tropical spice well-suited to ${soilType} garden lands in ${district}.`,
+            `Performs remarkably well as an understory crop with 30-50% shade.`,
+            `Low pest incidence and excellent post-harvest storage shelf-life.`
+          ],
+          weatherConsideration: `Humid weather (${humidity}%) facilitates rapid foliage canopy development.`,
+          seasonConsideration: `Best planted at the onset of ${season} for optimum rhizome bulking.`,
+          waterRequirement: 'Moderate (1200 - 1400 mm evenly distributed)',
+          growingPeriod: '8 - 9 months',
+          importantConsiderations: 'Apply green leaf mulch @ 5 tons/acre at planting and repeat after 45 days to conserve moisture and suppress weeds.'
+        }
+      ];
+    }
+
+    const missing = [];
+    if (!farmerProfile.soilType) missing.push('Soil type / pH');
+    if (!farmerProfile.farmSize) missing.push('Exact cultivable land size');
+    if (!farmerProfile.irrigationType) missing.push('Irrigation capacity details');
+
+    return {
+      success: true,
+      provider: 'AgriSaarthi Agronomic Engine',
+      model: 'KAU Agro-Climatic Model',
+      summary: `Based on ${district}'s current ${condition.toLowerCase()} weather (${temp}°C, ${humidity}% humidity) and ${selectedSeason} season, ${recs.length} high-potential crop options have been identified for your ${soilType} soil.`,
+      missingInformation: missing,
+      disclaimer: 'These recommendations are AI-assisted agricultural suggestions based on available farm and weather inputs. They do not guarantee crop success or yield.',
+      recommendations: recs
     };
   }
 }

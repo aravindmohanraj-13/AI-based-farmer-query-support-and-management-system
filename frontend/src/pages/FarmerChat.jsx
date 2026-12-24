@@ -11,11 +11,9 @@ import {
 export default function FarmerChat() {
   const { token, user } = useAuth();
   const { t } = useI18n();
-
   const [experts, setExperts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  
   const [selectedExpert, setSelectedExpert] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
@@ -23,9 +21,7 @@ export default function FarmerChat() {
   const [alertMessage, setAlertMessage] = useState(null);
   const [conversationsMap, setConversationsMap] = useState({});
   const [notificationsMap, setNotificationsMap] = useState({});
-
   const messagesEndRef = useRef(null);
-
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };

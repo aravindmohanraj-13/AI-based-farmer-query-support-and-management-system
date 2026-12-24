@@ -29,6 +29,8 @@ export default function Login() {
         navigate('/admin');
       } else if (u.role === 'expert') {
         navigate('/expert');
+      } else if (u.role === 'buyer') {
+        navigate('/buyer-dashboard');
       } else if (u.role === 'farmer' && !isProfileDone) {
         navigate('/onboarding');
       } else {

@@ -2,10 +2,11 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
-import { Sprout, LogOut, User, Globe, Bell, Menu, Settings, HelpCircle, Search, Sun, Moon } from 'lucide-react';
+import { Sprout, LogOut, User, Globe, Bell, Menu, Settings, HelpCircle, Search, Sun, Moon, MessageSquare, AlertTriangle, X } from 'lucide-react';
+import { api } from '../services/api';
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const { locale, t, changeLanguage } = useI18n();
   const navigate = useNavigate();
 
@@ -19,6 +20,7 @@ export default function Navbar() {
         myProfile: "My Profile",
         settings: "Settings",
         helpSupport: "Help & Support",
+        feedback: "Feedback & Suggestions",
         logout: "Logout"
       },
       ml: {
@@ -29,6 +31,7 @@ export default function Navbar() {
         myProfile: "എന്റെ പ്രൊഫൈൽ",
         settings: "ക്രമീകരണങ്ങൾ",
         helpSupport: "സഹായവും പിന്തുണയും",
+        feedback: "ഫീഡ്‌ബാക്ക്",
         logout: "ലോഗ് ഔട്ട്"
       },
       ta: {
@@ -39,6 +42,7 @@ export default function Navbar() {
         myProfile: "என் சுயவிவரம்",
         settings: "அமைப்புகள்",
         helpSupport: "உதவி & ஆதரவு",
+        feedback: "கருத்து & பரிந்துரைகள்",
         logout: "வெளியேறு"
       },
       te: {
@@ -49,6 +53,7 @@ export default function Navbar() {
         myProfile: "నా ప్రొఫైల్",
         settings: "సెట్టింగ్స్",
         helpSupport: "సహాయం & మద్దతు",
+        feedback: "అభిప్రాయం & సూచనలు",
         logout: "లాగ్ అవుట్"
       },
       hi: {
@@ -59,6 +64,7 @@ export default function Navbar() {
         myProfile: "मेरी प्रोफ़ाइल",
         settings: "सेटिंग्स",
         helpSupport: "सहायता और सहायता",
+        feedback: "प्रतिक्रिया और सुझाव",
         logout: "लॉग आउट"
       },
       kn: {
@@ -69,6 +75,7 @@ export default function Navbar() {
         myProfile: "ನನ್ನ ಪ್ರೊಫೈಲ್",
         settings: "ಸೆಟ್ಟಿಂಗ್ಸ್",
         helpSupport: "ಸಹಾಯ ಮತ್ತು ಬೆಂಬಲ",
+        feedback: "ಪ್ರತಿಕ್ರಿಯೆ ಮತ್ತು ಸಲಹೆಗಳು",
         logout: "ಲಾಗ್ ಔಟ್"
       }
     };
@@ -77,6 +84,8 @@ export default function Navbar() {
   };
   
   const [todayReminders, setTodayReminders] = useState([]);
+  const [districtEmergencies, setDistrictEmergencies] = useState([]);
+  const [dismissedEmergencyId, setDismissedEmergencyId] = useState(null);
   const [showBellDropdown, setShowBellDropdown] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
@@ -87,17 +96,54 @@ export default function Navbar() {
   useEffect(() => {
     if (!user || user.role !== 'farmer') return;
 
-    const loadTodayReminders = () => {
-      const allReminders = JSON.parse(localStorage.getItem('agri_reminders') || '[]');
+    const loadData = async () => {
+      // 1. Reminders from API & Local cache fallback
+      let reminderList = [];
+      if (token) {
+        try {
+          const res = await api.getReminders(token);
+          if (res && res.success && Array.isArray(res.data)) {
+            reminderList = res.data;
+            localStorage.setItem('agri_reminders', JSON.stringify(reminderList));
+          }
+        } catch (e) {
+          console.warn('[Navbar] Reminder sync notice:', e);
+        }
+      }
+
+      if (reminderList.length === 0) {
+        reminderList = JSON.parse(localStorage.getItem('agri_reminders') || '[]');
+      }
+
       const todayStr = new Date().toISOString().split('T')[0];
-      const filtered = allReminders.filter(r => r.user_id === user.id && r.date === todayStr);
+      const filtered = reminderList.filter(r => {
+        const rDate = r.date ? r.date.split('T')[0] : '';
+        return rDate === todayStr;
+      });
       setTodayReminders(filtered);
+
+      // 2. District Emergency Alerts
+      try {
+        const emgRes = await api.getEmergencyAlerts(user.district);
+        if (emgRes.success && emgRes.data) {
+          const matching = emgRes.data.filter(a => 
+            a.district === 'All Districts' || 
+            (a.district && a.district.toLowerCase() === (user.district || '').toLowerCase())
+          );
+          setDistrictEmergencies(matching);
+        }
+      } catch (err) {}
     };
 
-    loadTodayReminders();
-    const interval = setInterval(loadTodayReminders, 10000);
-    return () => clearInterval(interval);
-  }, [user]);
+    loadData();
+    const interval = setInterval(loadData, 4000);
+    window.addEventListener('remindersUpdated', loadData);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('remindersUpdated', loadData);
+    };
+  }, [user, token]);
 
   // Click outside to close dropdowns
   useEffect(() => {
@@ -116,6 +162,7 @@ export default function Navbar() {
   const getRoleLabel = (role) => {
     if (role === 'farmer') return t('common.roleFarmer');
     if (role === 'expert') return t('common.roleExpert');
+    if (role === 'buyer') return 'Buyer / Storekeeper';
     return t('common.roleAdmin');
   };
 
@@ -138,7 +185,33 @@ export default function Navbar() {
   }, [user, showProfileDropdown]);
 
   return (
-    <nav className="bg-white border-b border-[#E5E7EB] px-6 py-4 flex items-center justify-between sticky top-0 z-50 h-20 shadow-sm font-sans">
+    <>
+      {/* High-visibility District Emergency Notification Bar for Farmers */}
+      {user && user.role === 'farmer' && districtEmergencies.length > 0 && dismissedEmergencyId !== districtEmergencies[0].id && (
+        <div className="bg-gradient-to-r from-red-600 via-rose-600 to-amber-700 text-white px-6 py-2.5 shadow-md flex items-center justify-between text-xs z-50 sticky top-0 border-b border-red-800 animate-fade-in font-sans">
+          <div className="flex items-center gap-3 max-w-6xl mx-auto flex-1">
+            <span className="p-1 rounded-lg bg-white/20 shrink-0 animate-bounce">
+              <AlertTriangle className="w-4 h-4 text-amber-200" />
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-black/30 font-mono font-bold text-[10px] uppercase text-amber-200 border border-white/20">
+                🚨 {districtEmergencies[0].severity || 'Emergency Alert'} • {districtEmergencies[0].district}
+              </span>
+              <span className="font-bold underline text-white">{districtEmergencies[0].title}:</span>
+              <span className="font-medium text-white/95">{districtEmergencies[0].message}</span>
+            </div>
+          </div>
+          <button
+            onClick={() => setDismissedEmergencyId(districtEmergencies[0].id)}
+            className="p-1 rounded-lg bg-black/20 hover:bg-black/40 text-white/80 hover:text-white cursor-pointer ml-3 shrink-0 transition"
+            title="Dismiss Emergency Bar"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <nav className="bg-white border-b border-[#E5E7EB] px-6 py-4 flex items-center justify-between sticky top-0 z-40 h-20 shadow-sm font-sans">
       
       {/* Brand logo & Mobile Drawer Toggle */}
       <div className="flex items-center gap-3">
@@ -207,34 +280,77 @@ export default function Navbar() {
           <div ref={bellRef} className="relative">
             <button
               onClick={() => setShowBellDropdown(!showBellDropdown)}
-              className="p-2.5 rounded-xl bg-[#F8FFF5] border border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9] transition cursor-pointer relative flex items-center justify-center shadow-sm"
+              className={`p-2.5 rounded-xl border transition cursor-pointer relative flex items-center justify-center shadow-sm ${
+                districtEmergencies.length > 0
+                  ? 'bg-red-50 border-red-300 text-red-600 hover:bg-red-100 animate-pulse'
+                  : 'bg-[#F8FFF5] border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9]'
+              }`}
+              title="Notifications"
             >
               <Bell className="w-4.5 h-4.5" />
-              {todayReminders.length > 0 && (
+              {(todayReminders.length > 0 || districtEmergencies.length > 0) && (
                 <span className="absolute top-1.5 right-1.5 bg-[#D32F2F] text-white text-[9px] font-extrabold w-4 h-4 rounded-full flex items-center justify-center animate-bounce">
-                  {todayReminders.length}
+                  {districtEmergencies.length > 0 ? '!' : todayReminders.length}
                 </span>
               )}
             </button>
 
             {showBellDropdown && (
-              <div className="absolute right-0 mt-3.5 w-72 bg-white border border-[#E5E7EB] rounded-2xl p-4 flex flex-col gap-3 text-xs shadow-xl z-50">
+              <div className="absolute right-0 mt-3.5 w-80 bg-white border border-[#E5E7EB] rounded-2xl p-4 flex flex-col gap-3 text-xs shadow-xl z-50">
+                {/* Emergency Alerts Section */}
+                {districtEmergencies.length > 0 && (
+                  <div className="flex flex-col gap-2 border-b border-red-100 pb-3">
+                    <span className="font-bold text-red-600 flex items-center justify-between text-[11px] uppercase tracking-wider">
+                      <span className="flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                        District Emergency Alert
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-mono font-bold text-[9px]">
+                        {user.district || 'Urgent'}
+                      </span>
+                    </span>
+
+                    {districtEmergencies.map(emg => (
+                      <div key={emg.id || emg.alertCode} className="p-3 rounded-xl bg-red-50 border border-red-200 text-left flex flex-col gap-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-red-800 uppercase tracking-wide">
+                            🚨 {emg.severity || 'Emergency Alert'}
+                          </span>
+                          <span className="text-[9px] text-red-500 font-mono">
+                            {new Date(emg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-red-950 mt-0.5">{emg.title}</p>
+                        <p className="text-[11px] text-red-700 leading-snug">{emg.message}</p>
+                        {emg.affectedCrops && (
+                          <div className="text-[9px] font-mono text-red-600 mt-1 font-semibold">
+                            Crops: {emg.affectedCrops}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Due Today Reminders */}
                 <span className="font-bold border-b border-[#E5E7EB] pb-2 text-[#2E7D32] flex items-center justify-between">
                   <span>{t('reminders.dueToday')}</span>
                   <span className="text-[10px] font-mono text-[#5F6F52]">{todayReminders.length} {getNavbarLabel('pending')}</span>
                 </span>
                 
-                {todayReminders.length === 0 ? (
+                {todayReminders.length === 0 && districtEmergencies.length === 0 ? (
                   <span className="text-[#5F6F52] text-center py-2">{t('reminders.noReminders')}</span>
                 ) : (
-                  <div className="flex flex-col gap-2 max-h-[180px] overflow-y-auto pr-1">
-                    {todayReminders.map(r => (
-                      <div key={r.id} className="p-2.5 rounded-xl bg-[#F8FFF5] border border-[#E5E7EB] text-left">
-                        <span className="text-[9px] text-[#2E7D32] font-mono font-bold uppercase">{r.crop}</span>
-                        <p className="text-[#1B4332] mt-0.5 font-semibold leading-normal">{r.task}</p>
-                      </div>
-                    ))}
-                  </div>
+                  todayReminders.length > 0 && (
+                    <div className="flex flex-col gap-2 max-h-[160px] overflow-y-auto pr-1">
+                      {todayReminders.map(r => (
+                        <div key={r.id} className="p-2.5 rounded-xl bg-[#F8FFF5] border border-[#E5E7EB] text-left">
+                          <span className="text-[9px] text-[#2E7D32] font-mono font-bold uppercase">{r.crop}</span>
+                          <p className="text-[#1B4332] mt-0.5 font-semibold leading-normal">{r.task}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )
                 )}
               </div>
             )}
@@ -289,6 +405,24 @@ export default function Navbar() {
                   <span>{getNavbarLabel('helpSupport')}</span>
                 </button>
 
+                {user.role === 'admin' ? (
+                  <button
+                    onClick={() => handleDropdownNavigate('/admin/feedbacks')}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-[#F8FFF5] hover:text-[#2E7D32] text-left cursor-pointer transition"
+                  >
+                    <MessageSquare className="w-4 h-4 text-[#2E7D32]" />
+                    <span>User Feedback</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handleDropdownNavigate('/feedback')}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-[#F8FFF5] hover:text-[#2E7D32] text-left cursor-pointer transition"
+                  >
+                    <MessageSquare className="w-4 h-4 text-[#2E7D32]" />
+                    <span>{getNavbarLabel('feedback')}</span>
+                  </button>
+                )}
+
                 <div className="border-t border-[#E5E7EB] my-2" />
 
                 <button
@@ -304,5 +438,6 @@ export default function Navbar() {
         ) : null}
       </div>
     </nav>
+  </>
   );
 }
