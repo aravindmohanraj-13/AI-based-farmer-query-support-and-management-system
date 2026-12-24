@@ -1,7 +1,10 @@
 import jwt from 'jsonwebtoken';
 import { getUserDb } from '../models/User.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'agrisaarthi-super-secret-key';
+const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'agrisaarthi-super-secret-key');
+if (!JWT_SECRET) {
+  console.error('❌ FATAL: JWT_SECRET environment variable must be configured in production.');
+}
 
 export const protect = async (req, res, next) => {
   let token;

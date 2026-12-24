@@ -1,5 +1,6 @@
 import { getCropDb } from '../models/Crop.js';
 import { getCropOrderDb } from '../models/CropOrder.js';
+import { buildUploadUrl } from '../utils/urlHelper.js';
 
 // GET /api/crops
 export const getCrops = async (req, res) => {
@@ -83,7 +84,7 @@ export const createCrop = async (req, res) => {
 
     let imageUrl = '';
     if (req.file) {
-      imageUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+      imageUrl = buildUploadUrl(req, req.file.filename);
     }
 
     const qtyNum = parseFloat(quantity) || 0;
@@ -150,7 +151,7 @@ export const updateCrop = async (req, res) => {
     };
 
     if (req.file) {
-      updateData.image = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+      updateData.image = buildUploadUrl(req, req.file.filename);
     }
 
     const updatedCrop = await CropDb.findByIdAndUpdate(req.params.id, updateData, { new: true });

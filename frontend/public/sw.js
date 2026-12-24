@@ -1,63 +1,68 @@
-const CACHE_NAME = 'agrisaarthi-pwa-v1';
-const ASSETS_TO_CACHE = [
+const CACHE_NAME = 'agrisaarthi-pwa-v2';
+const SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/src/main.jsx',
-  '/src/App.jsx',
-  '/src/index.css',
-  '/favicon.svg'
+  '/favicon.svg',
+  '/manifest.webmanifest'
 ];
 
-// Install Event
+// Install Event: pre-cache only real static shell assets that exist in production dist/
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log('[SW] Pre-caching app shell assets');
-      return cache.addAll(ASSETS_TO_CACHE);
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS))
   );
   self.skipWaiting();
 });
 
-// Activate Event
+// Activate Event: clean up old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            console.log('[SW] Removing old cache:', key);
-            return caches.delete(key);
-          }
-        })
-      );
-    })
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((key) => key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      )
+    )
   );
   self.clients.claim();
 });
 
-// Fetch Event (Network First with Cache Fallback)
+// Fetch Event:
+// - Never intercept non-GET requests or /api/ calls (prevents stale auth/data or broken mutations)
+// - Navigation requests: network-first with fallback to cached /index.html for SPA offline shell
+// - Static assets: stale-while-revalidate / network-first with cache fallback
 self.addEventListener('fetch', (event) => {
-  // Only handle standard HTTP/HTTPS schemes (ignore chrome-extension, file, etc.)
-  if (!event.request.url.startsWith(self.location.origin)) {
+  if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
+
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        // Cache new successful requests dynamically
-        if (response.status === 200) {
-          const responseClone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseClone);
-          });
+        if (response.ok) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
         return response;
       })
-      .catch(() => {
-        // Fallback to cache on network failure (offline mode)
-        return caches.match(event.request);
-      })
+      .catch(() => caches.match(event.request))
   );
 });

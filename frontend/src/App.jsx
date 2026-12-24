@@ -32,6 +32,7 @@ import SeedAvailability from './pages/SeedAvailability';
 // Layout wrappers
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
+import NetworkStatusBanner from './components/NetworkStatusBanner';
 import { ThemeProvider } from './contexts/ThemeContext';
 
 // Route protection guard
@@ -400,6 +401,7 @@ export default function App() {
       <ThemeProvider>
         <I18nProvider>
           <AuthProvider>
+            <NetworkStatusBanner />
             <AppRoutes />
           </AuthProvider>
         </I18nProvider>

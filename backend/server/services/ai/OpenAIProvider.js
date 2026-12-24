@@ -6,6 +6,7 @@
 
 import axios from 'axios';
 import { AIProvider } from './AIProvider.js';
+import { postWithRetry } from '../../utils/httpRetry.js';
 
 export function formatFarmerContext(profile = {}) {
   const district = (profile.district || '').trim();
@@ -125,7 +126,7 @@ export class OpenAIProvider extends AIProvider {
     const startTime = Date.now();
 
     try {
-      const response = await axios.post(
+      const response = await postWithRetry(
         'https://api.openai.com/v1/chat/completions',
         {
           model,
@@ -279,7 +280,7 @@ Return ONLY a valid JSON object matching this schema:
     const startTime = Date.now();
 
     try {
-      const response = await axios.post(
+      const response = await postWithRetry(
         'https://api.openai.com/v1/chat/completions',
         {
           model: this.getModel(),

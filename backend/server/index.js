@@ -7,7 +7,9 @@ dotenv.config();
 
 
 import bcrypt from 'bcryptjs';
-import { connectDB, getDb } from './config/db.js';
+import { connectDB, getDb, getDbStatus } from './config/db.js';
+import { securityHeaders, createRateLimiter } from './middleware/securityMiddleware.js';
+import ProviderFactory from './services/ai/ProviderFactory.js';
 import authRoutes from './routes/authRoutes.js';
 import queryRoutes from './routes/queryRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
@@ -40,11 +42,74 @@ import fs from 'fs';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
+app.set('trust proxy', 1);
 
-// Middlewares
-app.use(cors());
+// Security & CORS Middlewares
+app.use(securityHeaders);
+
+const configuredOrigins = [
+  process.env.CORS_ORIGIN,
+  process.env.FRONTEND_URL
+]
+  .filter(Boolean)
+  .flatMap(val => val.split(',').map(s => s.trim()).filter(Boolean));
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (configuredOrigins.length === 0) {
+      // Allow localhost in development if CORS_ORIGIN is not explicitly restricted
+      if (process.env.NODE_ENV !== 'production' || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('CORS origin not allowed'));
+    }
+    if (configuredOrigins.includes('*') || configuredOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('CORS origin not allowed'));
+  },
+  credentials: true
+}));
+
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+
+const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 100,
+  keyPrefix: 'auth',
+  message: 'Too many authentication attempts. Please wait a few minutes before retrying.'
+});
+
+const apiRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: Number(process.env.API_RATE_LIMIT_MAX) || 300,
+  keyPrefix: 'api'
+});
+
+app.use('/api/auth/login', authRateLimiter);
+app.use('/api/auth/register', authRateLimiter);
+app.use('/api/auth/send-otp', authRateLimiter);
+app.use('/api/', apiRateLimiter);
+
+app.get(['/health', '/api/health'], (req, res) => {
+  const provider = ProviderFactory.getProvider();
+  res.status(200).json({
+    success: true,
+    service: 'agrisaarthi-node-api',
+    status: 'online',
+    environment: process.env.NODE_ENV || 'development',
+    uptimeSeconds: Math.round(process.uptime()),
+    database: getDbStatus(),
+    ai: {
+      provider: provider.name,
+      model: provider.getModel ? provider.getModel() : 'unknown',
+      configured: provider.isAvailable(),
+      pythonAiServiceUrlConfigured: Boolean((process.env.AI_SERVICE_URL || '').trim())
+    }
+  });
+});
 
 // Swagger OpenAPI Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
@@ -508,10 +573,11 @@ const startServer = async () => {
     app.listen(PORT, () => {
       const openAiKey = (process.env.OPENAI_API_KEY || '').trim();
       const openAiConfigured = Boolean(openAiKey && !openAiKey.startsWith('YOUR_') && !openAiKey.startsWith('sk-placeholder'));
+      const dbStatus = getDbStatus();
       console.log('=================================');
       console.log('🌾 AgriSaarthi AI Node.js Backend');
       console.log(`Port: ${PORT}`);
-      console.log('MySQL: Connected');
+      console.log(`Database Mode: ${dbStatus.mode} (${dbStatus.database})`);
       console.log(`OpenAI Configuration: ${openAiConfigured ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
       console.log(`AI Service: ${openAiConfigured ? 'Available' : 'Unavailable (Check .env)'}`);
       console.log('=================================');

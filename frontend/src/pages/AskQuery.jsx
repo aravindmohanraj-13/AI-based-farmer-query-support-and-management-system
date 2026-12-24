@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
+import { API_BASE_URL } from '../config/apiConfig';
 import { 
   Mic, MicOff, Image as ImageIcon, Send, Sparkles, CheckCircle2, 
   AlertTriangle, ArrowRight, Volume2, VolumeX, RefreshCw, X, ShieldAlert, 
@@ -56,7 +57,7 @@ export default function AskQuery() {
   useEffect(() => {
     const checkAiHealth = async () => {
       try {
-        const res = await fetch('/api/ai/health');
+        const res = await fetch(`${API_BASE_URL}/ai/health`);
         if (res.ok) {
           const data = await res.json();
           setAiAvailable(Boolean(data.available));
@@ -600,9 +601,17 @@ export default function AskQuery() {
                 <h3 className="text-lg md:text-xl font-extrabold text-gray-900 tracking-tight">
                   {t('advisory.responseHeader')}
                 </h3>
-                <p className="text-xs text-gray-500 font-semibold flex items-center gap-2">
+                <p className="text-xs text-gray-500 font-semibold flex items-center gap-2 flex-wrap">
                   <Cpu className="w-3.5 h-3.5 text-green-600 inline" />
-                  <span>Powered by {result.diagnostics?.provider || 'OpenAI'} ({result.diagnostics?.model || 'GPT-4o-mini'})</span>
+                  {result.offlineQueued ? (
+                    <span className="text-amber-700 font-bold">Offline Queue Mode — Saved locally and will sync when online</span>
+                  ) : result.isFallback || result.diagnostics?.isFallback ? (
+                    <span className="text-amber-700 font-bold">
+                      Fallback Advisory ({result.diagnostics?.provider || 'Local Knowledge Engine'}) — External AI unavailable
+                    </span>
+                  ) : (
+                    <span>Powered by {result.diagnostics?.provider || 'OpenAI'} ({result.diagnostics?.model || 'GPT-4o-mini'})</span>
+                  )}
                 </p>
               </div>
             </div>

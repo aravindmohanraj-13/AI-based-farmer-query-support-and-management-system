@@ -8,48 +8,99 @@ dotenv.config();
 
 let pool;
 let useLocalDb = false;
+let lastDbError = null;
+
+export const getDbStatus = () => ({
+  connected: Boolean(pool && !useLocalDb),
+  mode: useLocalDb ? 'local-json-fallback' : (pool ? 'mysql' : 'disconnected'),
+  database: process.env.MYSQL_DATABASE || 'agrisaarthi',
+  error: lastDbError
+});
+
+const parseMysqlConnectionConfig = () => {
+  const connUrl = (process.env.MYSQL_URL || process.env.DATABASE_URL || '').trim();
+  const sslEnabled = process.env.MYSQL_SSL === 'true' || process.env.MYSQL_SSL === '1';
+  const sslConfig = sslEnabled
+    ? { rejectUnauthorized: process.env.MYSQL_SSL_REJECT_UNAUTHORIZED !== 'false' }
+    : undefined;
+
+  if (connUrl && connUrl.startsWith('mysql')) {
+    const parsed = new URL(connUrl);
+    return {
+      host: parsed.hostname,
+      port: Number(parsed.port) || 3306,
+      user: decodeURIComponent(parsed.username || 'root'),
+      password: decodeURIComponent(parsed.password || ''),
+      database: parsed.pathname ? parsed.pathname.replace(/^\//, '') : (process.env.MYSQL_DATABASE || 'agrisaarthi'),
+      ssl: sslConfig
+    };
+  }
+
+  return {
+    host: process.env.MYSQL_HOST || 'localhost',
+    port: Number(process.env.MYSQL_PORT) || 3306,
+    user: process.env.MYSQL_USER || 'root',
+    password: process.env.MYSQL_PASSWORD || '',
+    database: process.env.MYSQL_DATABASE || 'agrisaarthi',
+    ssl: sslConfig
+  };
+};
 
 export const connectDB = async () => {
-  const host = process.env.MYSQL_HOST || 'localhost';
-  const user = process.env.MYSQL_USER || 'root';
-  const password = process.env.MYSQL_PASSWORD || '';
-  const port = process.env.MYSQL_PORT || 3306;
-  const database = process.env.MYSQL_DATABASE || 'agrisaarthi';
+  const cfg = parseMysqlConnectionConfig();
+  const requireMysql = process.env.REQUIRE_MYSQL === 'true' || process.env.NODE_ENV === 'production';
 
   try {
-    // 1. Connect without database to ensure database exists
-    console.log(`📡 Connecting to MySQL server at ${host}:${port}...`);
-    const connection = await mysql.createConnection({
-      host,
-      user,
-      password,
-      port
-    });
+    // 1. Ensure database exists when privileges permit (managed MySQL hosts often pre-create DB)
+    console.log(`📡 Connecting to MySQL server at ${cfg.host}:${cfg.port}/${cfg.database}...`);
+    if (process.env.MYSQL_SKIP_CREATE_DB !== 'true') {
+      try {
+        const connection = await mysql.createConnection({
+          host: cfg.host,
+          user: cfg.user,
+          password: cfg.password,
+          port: cfg.port,
+          ...(cfg.ssl ? { ssl: cfg.ssl } : {})
+        });
+        await connection.query(`CREATE DATABASE IF NOT EXISTS \`${cfg.database}\``);
+        console.log(`✅ MySQL Database "${cfg.database}" verified/created.`);
+        await connection.end();
+      } catch (createErr) {
+        console.warn(`⚠️ Skipping CREATE DATABASE check (${createErr.message}); attempting direct pool connection...`);
+      }
+    }
 
-    // 2. Create database if not exists
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${database}\``);
-    console.log(`✅ MySQL Database "${database}" verified/created.`);
-    await connection.end();
-
-    // 3. Create pool pointing to database
+    // 2. Create pool pointing directly to database
     pool = mysql.createPool({
-      host,
-      user,
-      password,
-      database,
-      port,
+      host: cfg.host,
+      user: cfg.user,
+      password: cfg.password,
+      database: cfg.database,
+      port: cfg.port,
+      ...(cfg.ssl ? { ssl: cfg.ssl } : {}),
       waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0
+      connectionLimit: Number(process.env.MYSQL_POOL_LIMIT) || 10,
+      queueLimit: 0,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000
     });
 
+    // Verify pool connectivity immediately
+    const testConn = await pool.getConnection();
+    testConn.release();
+    useLocalDb = false;
+    lastDbError = null;
     console.log('🚀 MySQL Connection Pool established successfully.');
 
-    // 4. Initialize Tables
+    // 3. Initialize Tables
     await initializeTables();
 
   } catch (error) {
+    lastDbError = error.message;
     console.warn('⚠️ MySQL Connection failed:', error.message);
+    if (requireMysql) {
+      console.error('❌ REQUIRE_MYSQL / production mode active: persistent MySQL database is required.');
+    }
     console.log('🔄 Falling back to local JSON database...');
     useLocalDb = true;
   }

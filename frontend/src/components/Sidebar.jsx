@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
+import { API_BASE_URL } from '../config/apiConfig';
 import { motion } from 'framer-motion';
-import { 
-  HelpCircle, History, LayoutDashboard, Calendar, 
+import {
+  HelpCircle, History, LayoutDashboard, Calendar,
   MessageSquare, TrendingUp, Smartphone, User, Settings,
   ChevronLeft, ChevronRight, Menu, CloudRain, ShieldAlert,
   ShoppingBag, Leaf, Landmark, Sprout, Sparkles, BookOpen,
@@ -41,10 +42,10 @@ export default function Sidebar() {
   useEffect(() => {
     if (!user) return;
     const fetchUnread = async () => {
-      const token = localStorage.getItem('agri_token');
+      const token = localStorage.getItem('agri_jwt_token') || localStorage.getItem('agri_token');
       if (!token) return;
       try {
-        const res = await fetch('/api/expert/chat/notifications', {
+        const res = await fetch(`${API_BASE_URL}/expert/chat/notifications`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         const data = await res.json();
@@ -342,21 +343,20 @@ export default function Sidebar() {
     <>
       {/* Mobile Drawer Overlay Backdrop */}
       {mobileOpen && (
-        <div 
+        <div
           onClick={() => setMobileOpen(false)}
           className="fixed inset-0 bg-[#1B4332]/20 backdrop-blur-sm z-40 md:hidden"
         />
       )}
 
       {/* Sidebar aside wrapper */}
-      <motion.aside 
+      <motion.aside
         animate={{ width: isCollapsed ? 80 : 256 }}
         transition={{ type: 'spring', damping: 22, stiffness: 120 }}
-        className={`fixed md:relative inset-y-0 left-0 z-40 bg-white border-r border-[#E5E7EB] flex flex-col h-screen md:h-full overflow-hidden ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        } transition-transform md:transition-none font-sans`}
+        className={`fixed md:relative inset-y-0 left-0 z-40 bg-white border-r border-[#E5E7EB] flex flex-col h-screen md:h-full overflow-hidden ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+          } transition-transform md:transition-none font-sans`}
       >
-        
+
         {/* Header: Brand title or Toggle icon button */}
         <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} px-4 border-b border-[#E5E7EB] h-20 shrink-0`}>
           {!isCollapsed && (
@@ -364,7 +364,7 @@ export default function Sidebar() {
               <div className="w-10 h-10 shrink-0 bg-[#E8F5E9] border border-[#C8E6C9] rounded-xl flex items-center justify-center shadow-inner">
                 <Sprout className="w-5 h-5 text-[#2E7D32]" />
               </div>
-              <motion.div 
+              <motion.div
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
                 className="flex flex-col shrink-0"
@@ -378,7 +378,7 @@ export default function Sidebar() {
               </motion.div>
             </div>
           )}
-          
+
           <button
             onClick={handleToggle}
             className="w-12 h-12 rounded-2xl bg-[#F8FFF5] border border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9] flex items-center justify-center transition shadow-sm shrink-0 cursor-pointer hidden md:flex"
@@ -412,35 +412,33 @@ export default function Sidebar() {
             .map((item, idx) => {
               const label = getTranslatedLabel(item.label);
               // Matches exact dashboard or subpaths
-              const isActive = item.exact 
-                ? location.pathname === item.to 
+              const isActive = item.exact
+                ? location.pathname === item.to
                 : location.pathname.startsWith(item.to);
-              
+
               const isChatRoute = item.to === '/farmer/chat' || item.to === '/expert/chat' || item.to === '/expert/notifications' || item.to === '/farmer/notifications';
 
               return (
                 <NavLink
                   key={idx}
                   to={item.to}
-                  className={`group relative flex items-center gap-3 px-3 h-11 rounded-xl transition-all duration-300 border shrink-0 ${
-                    isActive
+                  className={`group relative flex items-center gap-3 px-3 h-11 rounded-xl transition-all duration-300 border shrink-0 ${isActive
                       ? 'bg-[#F8FFF5] text-[#1B4332] border-[#C8E6C9]'
                       : 'text-[#5F6F52] hover:bg-[#F8FFF5] hover:text-[#2E7D32] border-transparent'
-                  }`}
+                    }`}
                 >
-                  <div className={`w-8 h-8 flex items-center justify-center shrink-0 rounded-lg relative transition-all duration-300 ${
-                    isActive 
-                      ? 'bg-[#2E7D32] text-white shadow-md' 
+                  <div className={`w-8 h-8 flex items-center justify-center shrink-0 rounded-lg relative transition-all duration-300 ${isActive
+                      ? 'bg-[#2E7D32] text-white shadow-md'
                       : 'bg-transparent text-[#5F6F52]/70 group-hover:text-[#2E7D32]'
-                  }`}>
+                    }`}>
                     <item.icon className="w-4.5 h-4.5" />
                     {isCollapsed && isChatRoute && chatUnreadCount > 0 && (
                       <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 border border-white rounded-full animate-ping" />
                     )}
                   </div>
-                  
+
                   {!isCollapsed && (
-                    <motion.span 
+                    <motion.span
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       className="text-xs font-semibold tracking-wide truncate flex items-center justify-between w-full"
@@ -462,37 +460,35 @@ export default function Sidebar() {
                 </NavLink>
               );
             })}
-            {/* Pinned settings block inline with uniform spacing */}
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                `group relative flex items-center gap-3 px-3 h-11 rounded-xl transition-all duration-300 border shrink-0 ${
-                  isActive
-                    ? 'bg-[#F8FFF5] text-[#1B4332] border-[#C8E6C9]'
-                    : 'text-[#5F6F52] hover:bg-[#F8FFF5] hover:text-[#2E7D32] border-transparent'
-                }`
-              }
-            >
-              <div className={`w-8 h-8 flex items-center justify-center shrink-0 rounded-lg transition-all duration-300 ${
-                location.pathname === '/settings' 
-                  ? 'bg-[#2E7D32] text-white shadow-md' 
-                  : 'bg-transparent text-[#5F6F52]/70 group-hover:text-[#2E7D32]'
+          {/* Pinned settings block inline with uniform spacing */}
+          <NavLink
+            to="/settings"
+            className={({ isActive }) =>
+              `group relative flex items-center gap-3 px-3 h-11 rounded-xl transition-all duration-300 border shrink-0 ${isActive
+                ? 'bg-[#F8FFF5] text-[#1B4332] border-[#C8E6C9]'
+                : 'text-[#5F6F52] hover:bg-[#F8FFF5] hover:text-[#2E7D32] border-transparent'
+              }`
+            }
+          >
+            <div className={`w-8 h-8 flex items-center justify-center shrink-0 rounded-lg transition-all duration-300 ${location.pathname === '/settings'
+                ? 'bg-[#2E7D32] text-white shadow-md'
+                : 'bg-transparent text-[#5F6F52]/70 group-hover:text-[#2E7D32]'
               }`}>
-                <Settings className="w-4.5 h-4.5" />
-              </div>
-              {!isCollapsed && (
-                <span className="text-xs font-semibold tracking-wide">
-                  {getTranslatedLabel('Settings')}
-                </span>
-              )}
+              <Settings className="w-4.5 h-4.5" />
+            </div>
+            {!isCollapsed && (
+              <span className="text-xs font-semibold tracking-wide">
+                {getTranslatedLabel('Settings')}
+              </span>
+            )}
 
-              {isCollapsed && (
-                <div className="absolute left-20 ml-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-[#1B4332] text-[10px] font-bold tracking-wide whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-lg hidden md:block">
-                  {getTranslatedLabel('Settings')}
-                </div>
-              )}
-            </NavLink>
-          </nav>
+            {isCollapsed && (
+              <div className="absolute left-20 ml-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-[#1B4332] text-[10px] font-bold tracking-wide whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-lg hidden md:block">
+                {getTranslatedLabel('Settings')}
+              </div>
+            )}
+          </NavLink>
+        </nav>
 
       </motion.aside>
     </>

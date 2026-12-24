@@ -9,6 +9,7 @@
  * ZERO fake mock/fallback disease substitution allowed.
  */
 
+import axios from 'axios';
 import ProviderFactory from './ai/ProviderFactory.js';
 import ExpertRoutingService from './ExpertRoutingService.js';
 import VoiceService from './plantAssistant/VoiceService.js';
@@ -342,6 +343,22 @@ class AIService {
    * 8. GET ML PREDICTION: Crop Suitability & Yield Estimation
    */
   async getMLPrediction(data = {}) {
+    const aiServiceUrl = (process.env.AI_SERVICE_URL || '').trim().replace(/\/+$/, '');
+    if (aiServiceUrl) {
+      try {
+        const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(aiServiceUrl);
+        const res = await axios.post(`${aiServiceUrl}/api/predict`, data, {
+          timeout: 8000,
+          ...(isLoopback ? { proxy: false } : {})
+        });
+        if (res.data && res.data.success !== false) {
+          return { ...res.data, source: 'python-ml-service' };
+        }
+      } catch (err) {
+        console.warn(`[AIService:getMLPrediction] Python AI service (${aiServiceUrl}) unreachable: ${err.message}. Using local agronomic fallback.`);
+      }
+    }
+
     const crop = data.crop || 'Coconut';
     const temp = parseFloat(data.temperature) || 28;
     const humidity = parseFloat(data.humidity) || 80;
@@ -384,6 +401,7 @@ class AIService {
 
     return {
       success: true,
+      source: 'node-heuristic-fallback',
       crop,
       suitabilityScore,
       status,
@@ -672,6 +690,7 @@ Respond ONLY with a valid JSON object matching this schema:
 
     // Fallback: Deterministic agro-climatic recommendation engine
     return this.getLocalCropRecommendations({
+      farmerProfile,
       district,
       soilType,
       farmSize,
@@ -689,6 +708,7 @@ Respond ONLY with a valid JSON object matching this schema:
    * Deterministic Kerala Agro-Climatic Recommendation Fallback
    */
   getLocalCropRecommendations({
+    farmerProfile = {},
     district = 'Kottayam',
     soilType = 'Loamy',
     farmSize = '2.5',
@@ -850,9 +870,10 @@ Respond ONLY with a valid JSON object matching this schema:
 
     return {
       success: true,
+      isFallback: true,
       provider: 'AgriSaarthi Agronomic Engine',
       model: 'KAU Agro-Climatic Model',
-      summary: `Based on ${district}'s current ${condition.toLowerCase()} weather (${temp}°C, ${humidity}% humidity) and ${selectedSeason} season, ${recs.length} high-potential crop options have been identified for your ${soilType} soil.`,
+      summary: `Based on ${district}'s current ${condition.toLowerCase()} weather (${temp}°C, ${humidity}% humidity) and ${season} season, ${recs.length} high-potential crop options have been identified for your ${soilType} soil.`,
       missingInformation: missing,
       disclaimer: 'These recommendations are AI-assisted agricultural suggestions based on available farm and weather inputs. They do not guarantee crop success or yield.',
       recommendations: recs

@@ -3,6 +3,7 @@ import { getUserDb } from '../models/User.js';
 import { getFarmerDb } from '../models/Farmer.js';
 import { getExpertDb } from '../models/Expert.js';
 import { getAdminDb } from '../models/Admin.js';
+import { buildUploadUrl } from '../utils/urlHelper.js';
 
 // GET /api/profile
 export const getProfile = async (req, res) => {
@@ -206,7 +207,7 @@ export const uploadImage = async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'No image file uploaded' });
     }
-    const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+    const fileUrl = buildUploadUrl(req, req.file.filename);
     
     // Save to user model
     const UserDb = getUserDb();

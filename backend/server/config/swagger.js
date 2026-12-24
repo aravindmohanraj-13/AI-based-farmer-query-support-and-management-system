@@ -21,21 +21,25 @@ AgriSaarthi AI is an intelligent agricultural advisory and field-based expert ro
     contact: {
       name: 'AgriSaarthi AI Agricultural Support Team',
       email: 'agrisaarthi2@gmail.com',
-      url: 'http://localhost:5173'
+      url: process.env.FRONTEND_URL || 'http://localhost:5173'
     },
     license: {
       name: 'Proprietary - AgriSaarthi AI Platform'
     }
   },
   servers: [
-    {
-      url: 'http://localhost:5001',
-      description: 'Local Development Server (Port 5001 - Active)'
-    },
+    ...(process.env.PUBLIC_BACKEND_URL ? [{
+      url: process.env.PUBLIC_BACKEND_URL,
+      description: 'Production API Server'
+    }] : []),
     {
       url: '/',
       description: 'Current Server Host (Auto-detect)'
-    }
+    },
+    ...(process.env.NODE_ENV !== 'production' ? [{
+      url: 'http://localhost:5001',
+      description: 'Local Development Server (Port 5001)'
+    }] : [])
   ],
   tags: [
     { name: 'Authentication & OTP', description: 'Registration, JWT login, OTP verification, and password management' },

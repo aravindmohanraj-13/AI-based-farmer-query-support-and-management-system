@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { protect, authorize } from '../middleware/authMiddleware.js';
+import { uploadFileFilter } from '../middleware/securityMiddleware.js';
 import {
   getExperts, addExpert, updateExpert, deleteExpert, resetExpertPassword, toggleExpertStatus,
   getFarmers, toggleFarmerStatus, addFarmer, updateFarmer,
@@ -25,6 +26,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
+  fileFilter: uploadFileFilter,
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 

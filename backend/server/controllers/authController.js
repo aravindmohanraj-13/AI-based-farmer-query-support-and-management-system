@@ -7,7 +7,7 @@ import { getBuyerDb } from '../models/Buyer.js';
 import { getOtpVerificationDb } from '../models/OtpVerification.js';
 import OtpService from '../services/OtpService.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'agrisaarthi-super-secret-key';
+const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'agrisaarthi-super-secret-key');
 
 const generateToken = (user) => {
   return jwt.sign(

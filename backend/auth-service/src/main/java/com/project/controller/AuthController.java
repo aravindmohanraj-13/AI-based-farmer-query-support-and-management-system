@@ -75,6 +75,11 @@ public class AuthController {
         return ResponseEntity.ok(new AuthResponse(token, user.getId(), user.getEmail(), user.getRole()));
     }
 
+    @GetMapping("/health")
+    public ResponseEntity<?> health() {
+        return ResponseEntity.ok(Map.of("service", "agrisaarthi-auth-service", "status", "online"));
+    }
+
     @PostMapping({"/validate", "/api/auth/validate"})
     public ResponseEntity<?> validate(@RequestBody Map<String, String> body) {
         String token = body.get("token");

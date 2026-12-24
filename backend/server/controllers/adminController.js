@@ -4,6 +4,7 @@ import { getExpertDb } from '../models/Expert.js';
 import { getFarmerDb } from '../models/Farmer.js';
 import { getQueryDb } from '../models/Query.js';
 import { localDb } from '../config/localDb.js';
+import { buildUploadUrl } from '../utils/urlHelper.js';
 
 // Expert Management
 export const getExperts = async (req, res) => {
@@ -538,7 +539,7 @@ export const uploadFile = (req, res) => {
   if (!req.file) {
     return res.status(400).json({ success: false, message: 'No file uploaded' });
   }
-  const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+  const fileUrl = buildUploadUrl(req, req.file.filename);
   res.status(200).json({ success: true, url: fileUrl, filename: req.file.filename });
 };
 

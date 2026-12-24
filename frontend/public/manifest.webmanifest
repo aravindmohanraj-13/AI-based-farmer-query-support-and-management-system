@@ -1,0 +1,17 @@
+{
+  "name": "AgriSaarthi AI Farmer Support Platform",
+  "short_name": "AgriSaarthi",
+  "description": "Multimodal AI agricultural advisory, disease diagnosis, expert routing, and farm marketplace.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#15803d",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

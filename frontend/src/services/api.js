@@ -1,6 +1,7 @@
 import { weatherService } from './weather';
+import { API_BASE_URL } from '../config/apiConfig';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+let offlineSyncInFlight = null;
 
 const getHeaders = (token) => {
   const headers = { 'Content-Type': 'application/json' };
@@ -93,26 +94,38 @@ export const api = {
   },
 
   syncOfflineQueries: async (token) => {
-    const queries = JSON.parse(localStorage.getItem('agri_queries') || '[]');
-    const offlineList = queries.filter(q => q.synced === false);
-    if (offlineList.length === 0) return { success: true, count: 0 };
+    if (offlineSyncInFlight) return offlineSyncInFlight;
+    if (!navigator.onLine) return { success: false, count: 0, offline: true };
 
-    let syncedCount = 0;
-    for (let offlineQ of offlineList) {
-      const res = await api.submitQuery({
-        query: offlineQ.query,
-        voice: offlineQ.voice,
-        image: offlineQ.image
-      }, token);
+    offlineSyncInFlight = (async () => {
+      const queries = JSON.parse(localStorage.getItem('agri_queries') || '[]');
+      const offlineList = queries.filter(q => q.synced === false);
+      if (offlineList.length === 0) return { success: true, count: 0 };
 
-      if (res.success) {
-        const allQueries = JSON.parse(localStorage.getItem('agri_queries') || '[]');
-        const filteredQueries = allQueries.filter(q => q.id !== offlineQ.id);
-        localStorage.setItem('agri_queries', JSON.stringify(filteredQueries));
-        syncedCount++;
+      let syncedCount = 0;
+      for (const offlineQ of offlineList) {
+        const res = await api.submitQuery({
+          query: offlineQ.query,
+          voice: offlineQ.voice,
+          image: offlineQ.image,
+          clientOfflineId: offlineQ.id
+        }, token);
+
+        if (res.success && !res.offlineQueued) {
+          const allQueries = JSON.parse(localStorage.getItem('agri_queries') || '[]');
+          const filteredQueries = allQueries.filter(q => q.id !== offlineQ.id);
+          localStorage.setItem('agri_queries', JSON.stringify(filteredQueries));
+          syncedCount++;
+        }
       }
+      return { success: true, count: syncedCount };
+    })();
+
+    try {
+      return await offlineSyncInFlight;
+    } finally {
+      offlineSyncInFlight = null;
     }
-    return { success: true, count: syncedCount };
   },
 
   translateText: async (text, targetLang, srcLang = '', token) => {

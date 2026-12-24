@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { protect } from '../middleware/authMiddleware.js';
+import { imageFileFilter } from '../middleware/securityMiddleware.js';
 import { getProfile, updateProfile, changePassword, uploadImage, onboardFarmer } from '../controllers/profileController.js';
 
 const router = express.Router();
@@ -19,6 +20,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
+  fileFilter: imageFileFilter,
   limits: { fileSize: 5 * 1024 * 1024 } // 5MB limit
 });
 

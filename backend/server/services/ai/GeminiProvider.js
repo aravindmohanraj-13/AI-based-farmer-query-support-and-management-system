@@ -6,6 +6,7 @@
 import axios from 'axios';
 import { AIProvider } from './AIProvider.js';
 import { formatFarmerContext } from './OpenAIProvider.js';
+import { postWithRetry } from '../../utils/httpRetry.js';
 
 export class GeminiProvider extends AIProvider {
   constructor() {
@@ -34,7 +35,7 @@ export class GeminiProvider extends AIProvider {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.getApiKey()}`;
     const startTime = Date.now();
 
-    const response = await axios.post(
+    const response = await postWithRetry(
       url,
       {
         contents: [
@@ -131,7 +132,7 @@ Return ONLY a valid JSON object matching this schema:
     const model = this.getModel();
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.getApiKey()}`;
 
-    const response = await axios.post(
+    const response = await postWithRetry(
       url,
       {
         contents: [

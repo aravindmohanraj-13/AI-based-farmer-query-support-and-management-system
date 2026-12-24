@@ -24,10 +24,12 @@ if GEMINI_API_KEY:
   genai.configure(api_key=GEMINI_API_KEY)
 
 app = Flask(__name__)
-CORS(app)
+cors_origins_raw = os.getenv("CORS_ORIGINS", "*").strip()
+cors_origins = [o.strip() for o in cors_origins_raw.split(",") if o.strip()] if cors_origins_raw != "*" else "*"
+CORS(app, resources={r"/*": {"origins": cors_origins}})
 
 PORT = int(os.getenv("PORT", 5000))
-NODE_BACKEND_URL = os.getenv("NODE_BACKEND_URL", "http://localhost:5001")
+NODE_BACKEND_URL = os.getenv("NODE_BACKEND_URL", "http://localhost:5001").rstrip("/")
 
 # Baseline RAG documents (in case backend is not synced yet)
 DEFAULT_KB = [
@@ -58,11 +60,13 @@ DEFAULT_KB = [
 search_engine.index_documents(DEFAULT_KB)
 
 @app.route("/", methods=["GET"])
+@app.route("/health", methods=["GET"])
 def index():
   return jsonify({
-    "service": "🌾 AgriSaarthi AI Python Engine",
+    "service": "AgriSaarthi AI Python Engine",
     "status": "online",
-    "models_loaded": True
+    "models_loaded": True,
+    "gemini_configured": bool(GEMINI_API_KEY)
   })
 
 SYSTEM_INSTRUCTION = (
@@ -293,6 +297,7 @@ def predict():
     soil_ph = data.get("soil_ph", 6.5)
 
     prediction = ml_predictor.predict(crop, district, temp, humidity, rain, soil_ph)
+    prediction["success"] = True
     
     # Combine with fertilizer suggestions
     rec = recommendation_engine.get_recommendation(crop, soil_ph)

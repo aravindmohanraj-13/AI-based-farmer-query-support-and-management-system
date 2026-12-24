@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { getQueryDb } from '../models/Query.js';
 import { getUserDb } from '../models/User.js';
 import { getExpertDb } from '../models/Expert.js';
@@ -106,6 +107,10 @@ export const submitQuery = async (req, res) => {
     const provider = ProviderFactory.getProvider();
     let structuredAdvisory = null;
     let imageAnalysis = null;
+    let isFallback = provider.name === 'LocalModel';
+    let usedProviderName = provider.name;
+    let usedModelName = provider.getModel ? provider.getModel() : 'unknown';
+    let fallbackReason = isFallback ? 'Local fallback provider configured' : null;
 
     if (image) {
       imageAnalysis = await AIService.analyzePlantImage({ image, language, context: contextParams });
@@ -167,14 +172,54 @@ export const submitQuery = async (req, res) => {
           conversationHistory
         });
       } catch (err) {
-        console.warn(`[submitQuery] Primary AI Provider (${provider.name}) error: ${err.message}. Using intelligent botanical advisory fallback.`);
-        const localProvider = ProviderFactory.providers.get('local');
-        structuredAdvisory = await localProvider.generateStructuredAdvisory({
-          query: queryText,
-          language,
-          farmerContext: contextParams,
-          retrievedDocs
-        });
+        console.warn(`[submitQuery] Primary AI Provider (${provider.name}) error: ${err.message}.`);
+        fallbackReason = err.message;
+        const aiServiceUrl = (process.env.AI_SERVICE_URL || '').trim().replace(/\/+$/, '');
+        let pythonHandled = false;
+
+        if (aiServiceUrl) {
+          try {
+            const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(aiServiceUrl);
+            const pyRes = await axios.post(
+              `${aiServiceUrl}/api/process`,
+              { query: queryText, language, context: contextParams },
+              { timeout: 10000, ...(isLoopback ? { proxy: false } : {}) }
+            );
+            if (pyRes.data && pyRes.data.success && pyRes.data.response) {
+              structuredAdvisory = {
+                domain: pyRes.data.domain || 'General Agriculture',
+                complexity: pyRes.data.complexity || 'Simple',
+                confidence: pyRes.data.confidence || 80,
+                crop: contextParams.primaryCrop || 'General Crop',
+                problem: pyRes.data.intent || 'Agronomic Advisory',
+                reason: 'Processed via AgriSaarthi Python AI & RAG Engine',
+                solution: pyRes.data.response,
+                steps: [pyRes.data.response],
+                prevention: null,
+                answer: pyRes.data.response
+              };
+              usedProviderName = 'Python-AI-Engine';
+              usedModelName = 'Flask-RAG-NLP';
+              isFallback = false;
+              pythonHandled = true;
+            }
+          } catch (pyErr) {
+            console.warn(`[submitQuery] Python AI fallback (${aiServiceUrl}) failed: ${pyErr.message}`);
+          }
+        }
+
+        if (!pythonHandled) {
+          const localProvider = ProviderFactory.providers.get('local');
+          structuredAdvisory = await localProvider.generateStructuredAdvisory({
+            query: queryText,
+            language,
+            farmerContext: contextParams,
+            retrievedDocs
+          });
+          usedProviderName = localProvider.name;
+          usedModelName = localProvider.getModel ? localProvider.getModel() : 'local-rag-v1';
+          isFallback = true;
+        }
       }
     }
 
@@ -295,9 +340,13 @@ export const submitQuery = async (req, res) => {
       prevention: structuredAdvisory.prevention,
       answer: structuredAdvisory.answer || structuredAdvisory.solution,
       responseText: structuredAdvisory.answer || structuredAdvisory.solution,
+      isFallback: Boolean(isFallback || imageAnalysis?.diagnostics?.provider === 'local'),
+      aiStatus: (isFallback || imageAnalysis?.diagnostics?.provider === 'local') ? 'fallback' : 'live',
       diagnostics: {
-        provider: provider.name,
-        model: provider.getModel ? provider.getModel() : 'Gemini'
+        provider: imageAnalysis?.diagnostics?.provider || usedProviderName,
+        model: imageAnalysis?.diagnostics?.model || usedModelName,
+        isFallback: Boolean(isFallback || imageAnalysis?.diagnostics?.provider === 'local'),
+        fallbackReason: fallbackReason || undefined
       },
       data: updatedQuery || savedQuery,
       assignedExpert: assignedExpertInfo,

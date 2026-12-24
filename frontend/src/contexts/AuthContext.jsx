@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { API_BASE_URL } from '../config/apiConfig';
 
 const AuthContext = createContext(null);
-const API_BASE_URL = 'http://localhost:5001/api';
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
