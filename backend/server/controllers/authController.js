@@ -66,40 +66,61 @@ export const register = async (req, res) => {
       return res.status(400).json({ success: false, message: 'This email is already registered. Please log in.' });
     }
 
-    // Verify OTP verification if verificationId provided
+    // Verify independent OTP sessions (strictly purpose === 'REGISTRATION', matched & unconsumed)
     let emailVerified = 0;
     let phoneVerified = 0;
+    const consumedVerificationIds = [];
 
-    // Check primary combined verificationId
-    if (verificationId) {
-      const verif = await OtpDb.findById(verificationId);
-      if (verif && verif.status === 'VERIFIED') {
-        if (verif.email && verif.email === normalizedEmail) emailVerified = 1;
-        if (verif.phone && verif.phone === normalizedPhone) phoneVerified = 1;
-      }
-    }
-
-    // Check separate emailVerificationId if needed
-    if (!emailVerified && emailVerificationId) {
+    // Check separate emailVerificationId first (recommended independent flow)
+    if (emailVerificationId) {
       const eVerif = await OtpDb.findById(emailVerificationId);
-      if (eVerif && eVerif.status === 'VERIFIED' && eVerif.email === normalizedEmail) {
+      if (
+        eVerif &&
+        eVerif.status === 'VERIFIED' &&
+        eVerif.purpose === 'REGISTRATION' &&
+        eVerif.email === normalizedEmail &&
+        Number(eVerif.email_verified) === 1
+      ) {
         emailVerified = 1;
+        consumedVerificationIds.push(eVerif.id);
       }
     }
 
-    // Check separate phoneVerificationId if needed
-    if (!phoneVerified && phoneVerificationId) {
+    // Check separate phoneVerificationId (recommended independent flow)
+    if (phoneVerificationId) {
       const pVerif = await OtpDb.findById(phoneVerificationId);
-      if (pVerif && pVerif.status === 'VERIFIED' && pVerif.phone === normalizedPhone) {
+      if (
+        pVerif &&
+        pVerif.status === 'VERIFIED' &&
+        pVerif.purpose === 'REGISTRATION' &&
+        pVerif.phone === normalizedPhone &&
+        Number(pVerif.phone_verified) === 1
+      ) {
         phoneVerified = 1;
+        consumedVerificationIds.push(pVerif.id);
       }
     }
 
-    // Enforce OTP verification for farmer registration
+    // Legacy combined verificationId fallback ONLY if BOTH channels were actually sent & verified
+    if ((!emailVerified || !phoneVerified) && verificationId) {
+      const verif = await OtpDb.findById(verificationId);
+      if (verif && verif.status === 'VERIFIED' && verif.purpose === 'REGISTRATION') {
+        if (!emailVerified && verif.email === normalizedEmail && Number(verif.email_sent) === 1 && Number(verif.email_verified) === 1) {
+          emailVerified = 1;
+          consumedVerificationIds.push(verif.id);
+        }
+        if (!phoneVerified && verif.phone === normalizedPhone && Number(verif.sms_sent) === 1 && Number(verif.phone_verified) === 1) {
+          phoneVerified = 1;
+          consumedVerificationIds.push(verif.id);
+        }
+      }
+    }
+
+    // Enforce BOTH independent OTP verifications for registration
     if (!phoneVerified || !emailVerified) {
       const missing = [];
+      if (!emailVerified) missing.push('email address');
       if (!phoneVerified) missing.push('mobile number');
-      if (!emailVerified) missing.push('email');
       return res.status(400).json({
         success: false,
         message: `Please verify your ${missing.join(' and ')} by entering the OTP code sent before registering.`
@@ -165,6 +186,15 @@ export const register = async (req, res) => {
     }
 
     const token = generateToken(user);
+
+    // Consume verified OTP sessions so they cannot be replayed
+    for (const usedId of new Set(consumedVerificationIds)) {
+      try {
+        await OtpDb.findByIdAndUpdate(usedId, { status: 'EXPIRED' });
+      } catch (consumeErr) {
+        console.warn('OTP consumption warning:', consumeErr.message);
+      }
+    }
 
     res.status(201).json({
       success: true,
@@ -468,8 +498,18 @@ export const getOtpStatus = async (req, res) => {
 
 // Aliases for compatibility
 export const sendVerificationOtp = sendOtp;
-export const sendEmailOtp = (req, res) => sendOtp({ ...req, body: { ...req.body, phone: null } }, res);
-export const sendPhoneOtp = (req, res) => sendOtp({ ...req, body: { ...req.body, email: null } }, res);
+export const sendEmailOtp = (req, res) => {
+  if (!req.body?.email) {
+    return res.status(400).json({ success: false, message: 'A valid email address is required.' });
+  }
+  return sendOtp({ ...req, body: { ...req.body, phone: null } }, res);
+};
+export const sendPhoneOtp = (req, res) => {
+  if (!req.body?.phone) {
+    return res.status(400).json({ success: false, message: 'A valid 10-digit Indian mobile number is required.' });
+  }
+  return sendOtp({ ...req, body: { ...req.body, email: null } }, res);
+};
 export const getVerificationStatus = getOtpStatus;
 
 // ==========================================

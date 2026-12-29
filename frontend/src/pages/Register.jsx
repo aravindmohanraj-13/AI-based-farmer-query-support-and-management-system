@@ -33,16 +33,19 @@ export default function Register() {
     }
   }, [locale]);
 
-  // OTP Verification States
+  // Independent Email & Phone OTP Verification States
   const [otpModalOpen, setOtpModalOpen] = useState(false);
-  const [verificationId, setVerificationId] = useState('');
-  const [isVerified, setIsVerified] = useState(false);
+  const [activeOtpChannel, setActiveOtpChannel] = useState(null); // 'email' | 'phone'
+  const [emailVerificationId, setEmailVerificationId] = useState('');
+  const [phoneVerificationId, setPhoneVerificationId] = useState('');
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
   const [targetEmailMasked, setTargetEmailMasked] = useState('');
   const [targetPhoneMasked, setTargetPhoneMasked] = useState('');
-  const [targetMasked, setTargetMasked] = useState('');
-  const [sendingOtp, setSendingOtp] = useState(false);
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
+
+  const isVerified = emailVerified && phoneVerified;
 
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -50,21 +53,19 @@ export default function Register() {
 
   const handlePhoneChange = (val) => {
     setPhone(val);
-    if (phoneVerified || isVerified) {
+    if (phoneVerified || phoneVerificationId) {
       setPhoneVerified(false);
-      setIsVerified(false);
-      setVerificationId('');
-      setSuccessMsg('');
+      setPhoneVerificationId('');
+      setTargetPhoneMasked('');
     }
   };
 
   const handleEmailChange = (val) => {
     setEmail(val);
-    if (emailVerified || isVerified) {
+    if (emailVerified || emailVerificationId) {
       setEmailVerified(false);
-      setIsVerified(false);
-      setVerificationId('');
-      setSuccessMsg('');
+      setEmailVerificationId('');
+      setTargetEmailMasked('');
     }
   };
 
@@ -106,53 +107,82 @@ export default function Register() {
     return true;
   };
 
-  const handleSendOtp = async () => {
-    if (!validateForm(false)) return;
+  const handleSendPhoneOtp = async () => {
+    const cleanPhone = phone.trim().replace(/\D/g, '');
+    const indianTen = cleanPhone.length === 12 && cleanPhone.startsWith('91') ? cleanPhone.slice(2) : cleanPhone;
+    if (!/^[6-9]\d{9}$/.test(indianTen)) {
+      setError('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
 
     setError('');
     setSuccessMsg('');
-    setSendingOtp(true);
+    setSendingPhoneOtp(true);
 
     try {
-      const res = await api.sendOtp({
-        email: email.trim(),
-        phone: phone.trim(),
-        purpose: 'REGISTRATION'
-      });
-
-      setSendingOtp(false);
+      const res = await api.sendPhoneOtp(phone.trim(), 'REGISTRATION');
+      setSendingPhoneOtp(false);
 
       if (res.success) {
-        setVerificationId(res.verificationId);
-        setTargetEmailMasked(res.targetEmailMasked || res.email || '');
+        setPhoneVerificationId(res.verificationId);
         setTargetPhoneMasked(res.targetPhoneMasked || res.phone || '');
-        setTargetMasked(res.targetMasked || '');
+        setActiveOtpChannel('phone');
         setOtpModalOpen(true);
-        setSuccessMsg(res.message || 'OTP verification code has been sent to your mobile number and email.');
+        setSuccessMsg(res.message || 'SMS OTP sent to your mobile number.');
       } else {
-        setError(res.message || 'Failed to send OTP verification code. Please check your contact details.');
+        setError(res.message || 'Failed to send SMS OTP. Please check your mobile number.');
       }
     } catch (err) {
-      setSendingOtp(false);
-      setError('Unable to reach verification service. Please try again.');
+      setSendingPhoneOtp(false);
+      setError('Unable to reach SMS verification service. Please try again.');
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    if (!email.trim() || !emailRegex.test(email.trim())) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    setError('');
+    setSuccessMsg('');
+    setSendingEmailOtp(true);
+
+    try {
+      const res = await api.sendEmailOtp(email.trim(), 'REGISTRATION');
+      setSendingEmailOtp(false);
+
+      if (res.success) {
+        setEmailVerificationId(res.verificationId);
+        setTargetEmailMasked(res.targetEmailMasked || res.email || '');
+        setActiveOtpChannel('email');
+        setOtpModalOpen(true);
+        setSuccessMsg(res.message || 'Email OTP sent to your email address.');
+      } else {
+        setError(res.message || 'Failed to send Email OTP. Please check your email address.');
+      }
+    } catch (err) {
+      setSendingEmailOtp(false);
+      setError('Unable to reach Email verification service. Please try again.');
     }
   };
 
   const handleOtpVerified = async (verifyResult) => {
-    setIsVerified(true);
-    setPhoneVerified(true);
-    setEmailVerified(true);
-    setVerificationId(verifyResult.verificationId);
-    setOtpModalOpen(false);
-    setSuccessMsg('Mobile number and Email verified successfully!');
-
-    // Automatically complete registration if passwords are provided
-    if (password && confirmPassword && password === confirmPassword) {
-      await executeRegistration(verifyResult.verificationId);
+    if (activeOtpChannel === 'email') {
+      setEmailVerified(true);
+      setEmailVerificationId(verifyResult.verificationId);
+      setSuccessMsg('Email verified successfully!');
+    } else if (activeOtpChannel === 'phone') {
+      setPhoneVerified(true);
+      setPhoneVerificationId(verifyResult.verificationId);
+      setSuccessMsg('Mobile number verified successfully!');
     }
+    setOtpModalOpen(false);
+    setActiveOtpChannel(null);
   };
 
-  const executeRegistration = async (verifiedId) => {
+  const executeRegistration = async () => {
     setLoading(true);
     setError('');
 
@@ -164,7 +194,8 @@ export default function Register() {
       password,
       district,
       language,
-      verificationId: verifiedId,
+      emailVerificationId,
+      phoneVerificationId,
       role: 'farmer'
     };
 
@@ -188,12 +219,16 @@ export default function Register() {
     e.preventDefault();
     if (!validateForm(true)) return;
 
-    if (!isVerified || !verificationId) {
-      await handleSendOtp();
+    if (!emailVerified || !emailVerificationId) {
+      setError('Please verify your email address with OTP before registering.');
+      return;
+    }
+    if (!phoneVerified || !phoneVerificationId) {
+      setError('Please verify your mobile number with OTP before registering.');
       return;
     }
 
-    await executeRegistration(verificationId);
+    await executeRegistration();
   };
 
   const districts = [
@@ -325,7 +360,7 @@ export default function Register() {
           </div>
 
           {/* OTP Verification Info Banner */}
-          <div className={`rounded-2xl p-3.5 flex items-center justify-between gap-3 text-xs border transition-all ${
+          <div className={`rounded-2xl p-3.5 flex flex-col gap-3 text-xs border transition-all ${
             isVerified 
               ? 'bg-[#F0FDF4] border-[#BBF7D0]' 
               : 'bg-[#F9FAFB] border-[#E5E7EB]'
@@ -338,30 +373,58 @@ export default function Register() {
               </div>
               <div>
                 <p className={`font-bold ${isVerified ? 'text-[#166534]' : 'text-[#1B4332]'}`}>
-                  {isVerified ? 'Mobile & Email Verified' : 'Instant OTP Verification'}
+                  {isVerified ? 'Mobile & Email Verified' : 'Dual OTP Verification Required'}
                 </p>
                 <p className="text-[11px] text-[#5F6F52] leading-tight">
                   {isVerified 
-                    ? 'Both contacts successfully confirmed.' 
-                    : 'A 6-digit OTP will be sent to both your phone and email.'}
+                    ? 'Both contacts independently verified.' 
+                    : 'Verify both your email and mobile number separately before registering.'}
                 </p>
               </div>
             </div>
 
             {!isVerified && (
-              <button
-                type="button"
-                onClick={handleSendOtp}
-                disabled={sendingOtp || !phone || !email}
-                className="px-3.5 py-2 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-bold text-xs shrink-0 transition-all shadow-sm hover:shadow active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 cursor-pointer"
-              >
-                {sendingOtp ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <KeyRound className="w-3.5 h-3.5" />
-                )}
-                <span>{sendingOtp ? 'Sending...' : 'Verify Contacts'}</span>
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleSendEmailOtp}
+                  disabled={sendingEmailOtp || emailVerified || !email}
+                  className={`flex-1 min-w-[130px] px-3 py-2 rounded-xl font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    emailVerified
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                  }`}
+                >
+                  {sendingEmailOtp ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : emailVerified ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Mail className="w-3.5 h-3.5" />
+                  )}
+                  <span>{emailVerified ? 'Email Verified' : (sendingEmailOtp ? 'Sending...' : 'Verify Email')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSendPhoneOtp}
+                  disabled={sendingPhoneOtp || phoneVerified || !phone}
+                  className={`flex-1 min-w-[130px] px-3 py-2 rounded-xl font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    phoneVerified
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                  }`}
+                >
+                  {sendingPhoneOtp ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : phoneVerified ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Phone className="w-3.5 h-3.5" />
+                  )}
+                  <span>{phoneVerified ? 'Phone Verified' : (sendingPhoneOtp ? 'Sending...' : 'Verify Phone')}</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -448,7 +511,7 @@ export default function Register() {
 
           <button
             type="submit"
-            disabled={loading || sendingOtp}
+            disabled={loading || sendingEmailOtp || sendingPhoneOtp || !isVerified}
             className={`w-full h-13 rounded-2xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center justify-center gap-2 mt-4 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${
               isVerified ? 'bg-[#166534] hover:bg-[#14532D]' : 'bg-[#2E7D32] hover:bg-[#1B5E20]'
             }`}
@@ -465,7 +528,7 @@ export default function Register() {
                 ? t('common.loading') 
                 : isVerified 
                   ? 'Complete Registration (Verified ✓)' 
-                  : 'Verify Contacts & Register'}
+                  : 'Verify Email & Phone to Register'}
             </span>
           </button>
         </form>
@@ -478,17 +541,24 @@ export default function Register() {
         </div>
       </div>
 
-      {/* OTP Verification Modal */}
+      {/* Independent OTP Verification Modal */}
       <OtpVerificationModal
         isOpen={otpModalOpen}
-        onClose={() => setOtpModalOpen(false)}
-        verificationId={verificationId}
-        emailMasked={targetEmailMasked}
-        phoneMasked={targetPhoneMasked}
-        targetMasked={targetMasked}
+        onClose={() => {
+          setOtpModalOpen(false);
+          setActiveOtpChannel(null);
+        }}
+        verificationId={activeOtpChannel === 'email' ? emailVerificationId : phoneVerificationId}
+        type={activeOtpChannel || 'email'}
+        emailMasked={activeOtpChannel === 'email' ? targetEmailMasked : ''}
+        phoneMasked={activeOtpChannel === 'phone' ? targetPhoneMasked : ''}
+        targetMasked={activeOtpChannel === 'email' ? targetEmailMasked : targetPhoneMasked}
         purpose="REGISTRATION"
         onVerified={handleOtpVerified}
-        onVerificationIdChanged={(newId) => setVerificationId(newId)}
+        onVerificationIdChanged={(newId) => {
+          if (activeOtpChannel === 'email') setEmailVerificationId(newId);
+          if (activeOtpChannel === 'phone') setPhoneVerificationId(newId);
+        }}
       />
     </div>
   );

@@ -37,13 +37,91 @@ class SmsService {
     }
 
     const messageText = `Your AgriSaarthi verification OTP is ${otp}. This OTP expires in 5 minutes. Do not share this OTP with anyone.`;
+    const configuredProvider = (process.env.SMS_PROVIDER || '').trim().toLowerCase();
+    const isProduction = process.env.NODE_ENV === 'production';
 
-    // 1. Check Twilio Configuration
+    // 1. Check Fast2SMS Configuration (India — HTTPS API)
+    //    Testing/non-DLT: FAST2SMS_ROUTE=q (Quick SMS, default)
+    //    Production TRAI DLT-compliant: FAST2SMS_ROUTE=dlt + FAST2SMS_SENDER_ID + FAST2SMS_MESSAGE_ID
+    const fast2smsKey = (process.env.FAST2SMS_API_KEY || (configuredProvider === 'fast2sms' ? process.env.SMS_API_KEY : '') || '').trim();
+    if (configuredProvider === 'fast2sms' || (fast2smsKey && configuredProvider !== 'twilio' && configuredProvider !== 'msg91')) {
+      if (!fast2smsKey || fast2smsKey.startsWith('YOUR_')) {
+        return {
+          success: false,
+          notConfigured: true,
+          error: 'SMS verification service is temporarily unavailable. Please try again later.'
+        };
+      }
+
+      // Strictly validate 10-digit Indian mobile number (starts with 6-9)
+      const digitsOnly = formattedPhone.replace(/\D/g, '');
+      const indianNumber = digitsOnly.length === 12 && digitsOnly.startsWith('91')
+        ? digitsOnly.slice(2)
+        : (digitsOnly.length === 10 ? digitsOnly : '');
+      if (!/^[6-9]\d{9}$/.test(indianNumber)) {
+        return {
+          success: false,
+          error: 'Please enter a valid 10-digit Indian mobile number.'
+        };
+      }
+
+      const route = (process.env.FAST2SMS_ROUTE || 'q').trim().toLowerCase();
+      const payload = route === 'dlt' && process.env.FAST2SMS_SENDER_ID && process.env.FAST2SMS_MESSAGE_ID
+        ? {
+            route: 'dlt',
+            sender_id: process.env.FAST2SMS_SENDER_ID.trim(),
+            message: process.env.FAST2SMS_MESSAGE_ID.trim(),
+            variables_values: `${otp}|`,
+            numbers: indianNumber
+          }
+        : {
+            route: 'q',
+            message: messageText,
+            numbers: indianNumber
+          };
+
+      try {
+        const response = await axios.post(
+          'https://www.fast2sms.com/dev/bulkV2',
+          payload,
+          {
+            headers: {
+              'authorization': fast2smsKey,
+              'Content-Type': 'application/json'
+            },
+            timeout: 10000
+          }
+        );
+
+        if (response.status >= 200 && response.status < 300 && response.data && response.data.return === true) {
+          console.log(`📱 [SmsService:Fast2SMS] OTP SMS accepted for +91 ******${indianNumber.slice(-4)} (route=${payload.route})`);
+          return { success: true, messageId: response.data.request_id || 'fast2sms_ok', provider: 'fast2sms' };
+        }
+
+        const providerMsg = Array.isArray(response.data?.message)
+          ? response.data.message.join('; ')
+          : (response.data?.message || 'Rejected by gateway');
+        console.error('❌ [SmsService:Fast2SMS Rejected]:', providerMsg);
+        return { success: false, error: 'Unable to deliver SMS OTP right now. Please check your mobile number or try again later.' };
+      } catch (err) {
+        const errMsg = Array.isArray(err.response?.data?.message)
+          ? err.response.data.message.join('; ')
+          : (err.response?.data?.message || err.message);
+        console.error('❌ [SmsService:Fast2SMS Error]:', errMsg);
+        if (!isProduction || configuredProvider === 'development') {
+          console.log(`📱 [SmsService:Fast2SMS -> DevSimulation] Fallback simulation for +91 ******${indianNumber.slice(-4)}.`);
+          return { success: true, messageId: 'fast2sms_simulated_' + Date.now(), provider: 'fast2sms_simulation' };
+        }
+        return { success: false, error: 'Unable to deliver SMS OTP right now. Please try again later.' };
+      }
+    }
+
+    // 2. Check Twilio Configuration
     const twilioSid = process.env.TWILIO_ACCOUNT_SID || process.env.SMS_API_KEY;
     const twilioToken = process.env.TWILIO_AUTH_TOKEN || process.env.SMS_API_SECRET;
     const twilioFrom = process.env.TWILIO_PHONE_NUMBER || process.env.SMS_FROM_NUMBER;
 
-    if (process.env.SMS_PROVIDER === 'twilio' || (twilioSid && twilioToken && twilioFrom && !twilioSid.startsWith('YOUR_'))) {
+    if (configuredProvider === 'twilio' || (twilioSid && twilioToken && twilioFrom && !twilioSid.startsWith('YOUR_'))) {
       try {
         const authHeader = 'Basic ' + Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64');
         const url = `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Messages.json`;
@@ -64,48 +142,10 @@ class SmsService {
           console.log(`📱 [SmsService:Twilio] SMS successfully dispatched to ${formattedPhone.slice(0, 4)}****${formattedPhone.slice(-3)} (SID: ${response.data.sid})`);
           return { success: true, messageId: response.data.sid, provider: 'twilio' };
         }
+        return { success: false, error: 'SMS provider did not confirm OTP delivery. Please try again later.' };
       } catch (err) {
         console.error('❌ [SmsService:Twilio Error]:', err.response?.data?.message || err.message);
         return { success: false, error: 'Unable to deliver SMS via Twilio. Please try again later.' };
-      }
-    }
-
-    // 2. Check Fast2SMS Configuration (India)
-    const fast2smsKey = process.env.FAST2SMS_API_KEY || (process.env.SMS_PROVIDER === 'fast2sms' ? process.env.SMS_API_KEY : null);
-    if (fast2smsKey && !fast2smsKey.startsWith('YOUR_')) {
-      try {
-        const cleanNumber = formattedPhone.replace('+91', '').replace('+', '');
-        const response = await axios.post(
-          'https://www.fast2sms.com/dev/bulkV2',
-          {
-            message: messageText,
-            route: 'q',
-            numbers: cleanNumber
-          },
-          {
-            headers: { 'authorization': fast2smsKey },
-            timeout: 10000
-          }
-        );
-
-        if (response.data && (response.data.return === true || response.data.status_code === 200)) {
-          console.log(`📱 [SmsService:Fast2SMS] OTP SMS successfully dispatched to ${formattedPhone.slice(0, 4)}****${formattedPhone.slice(-3)}`);
-          return { success: true, messageId: response.data.request_id || 'fast2sms_ok', provider: 'fast2sms' };
-        } else {
-          console.error('❌ [SmsService:Fast2SMS Error]:', response.data?.message);
-          if (process.env.NODE_ENV !== 'production' || process.env.SMS_PROVIDER === 'development') {
-            console.log(`📱 [SmsService:Fast2SMS -> DevSimulation] Fallback simulation for ${formattedPhone}. OTP Code: ${otp}`);
-            return { success: true, messageId: 'fast2sms_simulated_' + Date.now(), provider: 'fast2sms_simulation' };
-          }
-          return { success: false, error: 'Fast2SMS delivery was rejected by gateway.' };
-        }
-      } catch (err) {
-        console.error('❌ [SmsService:Fast2SMS Error]:', err.response?.data?.message || err.message);
-        if (process.env.NODE_ENV !== 'production' || process.env.SMS_PROVIDER === 'development') {
-          console.log(`📱 [SmsService:Fast2SMS -> DevSimulation] Fallback simulation for ${formattedPhone}. OTP Code: ${otp}`);
-          return { success: true, messageId: 'fast2sms_simulated_' + Date.now(), provider: 'fast2sms_simulation' };
-        }
-        return { success: false, error: 'Unable to deliver SMS via Fast2SMS. Please try again later.' };
       }
     }
 

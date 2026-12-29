@@ -19,12 +19,16 @@ import nodemailer from 'nodemailer';
 import axios from 'axios';
 
 class EmailService {
-  constructor() {
-    this.defaultFrom = process.env.EMAIL_FROM || '"AgriSaarthi AI" <no-reply@agrisaarthi.org>';
+  getFromAddress() {
+    return (process.env.EMAIL_FROM || '').trim() || '"AgriSaarthi AI" <no-reply@agrisaarthi.org>';
   }
 
   /**
    * Send Real OTP Email to the target email address
+   * Provider priority:
+   *   1. Explicit EMAIL_PROVIDER=resend or RESEND_API_KEY (HTTPS port 443 — safe on Render Free)
+   *   2. Explicit EMAIL_PROVIDER=sendgrid or SENDGRID_API_KEY (HTTPS port 443)
+   *   3. SMTP / Nodemailer (blocked on Render Free ports 465/587)
    * @param {string} email Target recipient email (e.g. 'farmer@example.com')
    * @param {string} otp 6-digit plain OTP
    * @param {string} [purpose] Verification purpose (e.g., 'REGISTRATION', 'PASSWORD_RESET')
@@ -35,6 +39,10 @@ class EmailService {
     if (!formattedEmail) {
       return { success: false, error: 'Recipient email address is required.' };
     }
+
+    const fromAddress = this.getFromAddress();
+    const configuredProvider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
+    const isProduction = process.env.NODE_ENV === 'production';
 
     const subject = `Your AgriSaarthi Verification Code: ${otp}`;
     const textBody = `Hello,\n\nYour AgriSaarthi verification OTP is: ${otp}\n\nThis OTP expires in 5 minutes.\n\nIf you did not request this verification, please ignore this email.\nDo not share this OTP with anyone for your account security.\n\n- The AgriSaarthi Team`;
@@ -60,7 +68,76 @@ class EmailService {
       </div>
     `;
 
-    // 1. Check SMTP / Nodemailer Configuration
+    // 1. Check Resend HTTPS API Configuration (Preferred — works on Render Free port 443)
+    const resendKey = (process.env.RESEND_API_KEY || (configuredProvider === 'resend' ? process.env.EMAIL_API_KEY : '') || '').trim();
+    if (configuredProvider === 'resend' || (resendKey && configuredProvider !== 'smtp' && configuredProvider !== 'sendgrid')) {
+      if (!resendKey || resendKey.startsWith('YOUR_')) {
+        return {
+          success: false,
+          notConfigured: true,
+          error: 'Email verification service is temporarily unavailable. Please try again later.'
+        };
+      }
+      try {
+        const response = await axios.post('https://api.resend.com/emails', {
+          from: fromAddress,
+          to: [formattedEmail],
+          subject,
+          text: textBody,
+          html: htmlBody
+        }, {
+          headers: {
+            'Authorization': `Bearer ${resendKey}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 10000
+        });
+
+        if (response.status >= 200 && response.status < 300 && response.data && response.data.id) {
+          console.log(`✉️ [EmailService:Resend] Email accepted for ${formattedEmail.slice(0, 2)}****@${formattedEmail.split('@')[1]} (ID: ${response.data.id})`);
+          return { success: true, messageId: response.data.id, provider: 'resend' };
+        }
+        console.error('❌ [EmailService:Resend] Unexpected response without message ID:', response.status);
+        return { success: false, error: 'Email provider did not confirm OTP delivery. Please try again later.' };
+      } catch (err) {
+        const safeReason = err.response?.data?.message || err.message || 'Unknown error';
+        console.error('❌ [EmailService:Resend Error]:', safeReason);
+        return { success: false, error: 'Unable to deliver email OTP right now. Please try again later.' };
+      }
+    }
+
+    // 2. Check SendGrid HTTPS API Configuration
+    const sendgridKey = (process.env.SENDGRID_API_KEY || (configuredProvider === 'sendgrid' ? process.env.EMAIL_API_KEY : '') || '').trim();
+    if (sendgridKey && !sendgridKey.startsWith('YOUR_') && configuredProvider !== 'smtp') {
+      try {
+        const response = await axios.post('https://api.sendgrid.com/v3/mail/send', {
+          personalizations: [{ to: [{ email: formattedEmail }] }],
+          from: { email: fromAddress.replace(/.*<(.+)>/, '$1').trim() },
+          subject,
+          content: [
+            { type: 'text/plain', value: textBody },
+            { type: 'text/html', value: htmlBody }
+          ]
+        }, {
+          headers: {
+            'Authorization': `Bearer ${sendgridKey}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 10000
+        });
+
+        if (response.status >= 200 && response.status < 300) {
+          console.log(`✉️ [EmailService:SendGrid] Email accepted for ${formattedEmail.slice(0, 2)}****@${formattedEmail.split('@')[1]}`);
+          return { success: true, messageId: 'sendgrid_ok', provider: 'sendgrid' };
+        }
+        return { success: false, error: 'Email provider did not confirm OTP delivery. Please try again later.' };
+      } catch (err) {
+        console.error('❌ [EmailService:SendGrid Error]:', err.response?.data?.errors?.[0]?.message || err.message);
+        return { success: false, error: 'Unable to deliver email via SendGrid. Please try again later.' };
+      }
+    }
+
+    // 3. Check SMTP / Nodemailer Configuration (Note: blocked on Render Free ports 465/587)
     const host = process.env.EMAIL_HOST;
     const user = process.env.EMAIL_USERNAME || process.env.EMAIL_USER;
     const pass = process.env.EMAIL_PASSWORD || process.env.EMAIL_PASS;
@@ -77,7 +154,7 @@ class EmailService {
         });
 
         const info = await transporter.sendMail({
-          from: this.defaultFrom,
+          from: fromAddress,
           to: formattedEmail,
           subject,
           text: textBody,
@@ -88,69 +165,11 @@ class EmailService {
         return { success: true, messageId: info.messageId, provider: 'smtp' };
       } catch (err) {
         console.error('❌ [EmailService:SMTP Error]:', err.message);
-        if (process.env.NODE_ENV !== 'production' || process.env.EMAIL_PROVIDER === 'development') {
-          console.log(`✉️ [EmailService:SMTP -> DevSimulation] Fallback simulation for ${formattedEmail}. OTP Code: ${otp}`);
+        if (!isProduction || configuredProvider === 'development') {
+          console.log(`✉️ [EmailService:SMTP -> DevSimulation] Fallback simulation for ${formattedEmail}.`);
           return { success: true, messageId: 'smtp_simulated_' + Date.now(), provider: 'smtp_simulation' };
         }
         return { success: false, error: 'Unable to deliver email via SMTP. Please try again later.' };
-      }
-    }
-
-    // 2. Check Resend API Configuration
-    const resendKey = process.env.RESEND_API_KEY || (process.env.EMAIL_PROVIDER === 'resend' ? process.env.EMAIL_API_KEY : null);
-    if (resendKey && !resendKey.startsWith('YOUR_')) {
-      try {
-        const response = await axios.post('https://api.resend.com/emails', {
-          from: this.defaultFrom,
-          to: [formattedEmail],
-          subject,
-          text: textBody,
-          html: htmlBody
-        }, {
-          headers: {
-            'Authorization': `Bearer ${resendKey}`,
-            'Content-Type': 'application/json'
-          },
-          timeout: 10000
-        });
-
-        if (response.data && response.data.id) {
-          console.log(`✉️ [EmailService:Resend] Email successfully dispatched to ${formattedEmail} (ID: ${response.data.id})`);
-          return { success: true, messageId: response.data.id, provider: 'resend' };
-        }
-      } catch (err) {
-        console.error('❌ [EmailService:Resend Error]:', err.response?.data?.message || err.message);
-        return { success: false, error: 'Unable to deliver email via Resend. Please try again later.' };
-      }
-    }
-
-    // 3. Check SendGrid API Configuration
-    const sendgridKey = process.env.SENDGRID_API_KEY || (process.env.EMAIL_PROVIDER === 'sendgrid' ? process.env.EMAIL_API_KEY : null);
-    if (sendgridKey && !sendgridKey.startsWith('YOUR_')) {
-      try {
-        const response = await axios.post('https://api.sendgrid.com/v3/mail/send', {
-          personalizations: [{ to: [{ email: formattedEmail }] }],
-          from: { email: this.defaultFrom.replace(/.*<(.+)>/, '$1').trim() },
-          subject,
-          content: [
-            { type: 'text/plain', value: textBody },
-            { type: 'text/html', value: htmlBody }
-          ]
-        }, {
-          headers: {
-            'Authorization': `Bearer ${sendgridKey}`,
-            'Content-Type': 'application/json'
-          },
-          timeout: 10000
-        });
-
-        if (response.status >= 200 && response.status < 300) {
-          console.log(`✉️ [EmailService:SendGrid] Email successfully dispatched to ${formattedEmail}`);
-          return { success: true, messageId: 'sendgrid_ok', provider: 'sendgrid' };
-        }
-      } catch (err) {
-        console.error('❌ [EmailService:SendGrid Error]:', err.response?.data?.errors?.[0]?.message || err.message);
-        return { success: false, error: 'Unable to deliver email via SendGrid. Please try again later.' };
       }
     }
 
@@ -161,7 +180,7 @@ class EmailService {
     }
 
     // 5. Development / Local Environment Simulation Mode
-    const isDev = process.env.NODE_ENV !== 'production' || process.env.EMAIL_PROVIDER === 'development' || process.env.ALLOW_DEV_EMAIL_SIMULATION === 'true';
+    const isDev = !isProduction || configuredProvider === 'development' || process.env.ALLOW_DEV_EMAIL_SIMULATION === 'true';
     if (isDev) {
       console.log(`\n================================================================`);
       console.log(`✉️ [EmailService:DevSimulation] Real Email SMTP keys not detected in development.`);
