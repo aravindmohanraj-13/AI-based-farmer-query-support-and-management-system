@@ -36,11 +36,19 @@ class EmailService {
    */
   async sendOtpEmail(email, otp, purpose = 'REGISTRATION') {
     const formattedEmail = (email || '').trim().toLowerCase();
-    if (!formattedEmail) {
-      return { success: false, error: 'Recipient email address is required.' };
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    if (!formattedEmail || !emailRegex.test(formattedEmail)) {
+      return { success: false, error: 'Please enter a valid recipient email address.' };
     }
 
     const fromAddress = this.getFromAddress();
+    const fromEmailMatch = fromAddress.match(/<([^>]+)>/) || [null, fromAddress];
+    const fromEmailOnly = (fromEmailMatch[1] || '').trim().toLowerCase();
+    if (!emailRegex.test(fromEmailOnly)) {
+      console.error('❌ [EmailService] Invalid EMAIL_FROM sender format.');
+      return { success: false, error: 'Email sender configuration is invalid. Please contact the administrator.' };
+    }
+
     const configuredProvider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
     const isProduction = process.env.NODE_ENV === 'production';
 
@@ -102,6 +110,24 @@ class EmailService {
       } catch (err) {
         const safeReason = err.response?.data?.message || err.message || 'Unknown error';
         console.error('❌ [EmailService:Resend Error]:', safeReason);
+        if (/only send testing emails to your own email address/i.test(safeReason)) {
+          return {
+            success: false,
+            error: 'Email sender is currently in Resend testing mode and can only deliver to the verified Resend account email until a custom domain is verified.'
+          };
+        }
+        if (/domain is not verified/i.test(safeReason)) {
+          return {
+            success: false,
+            error: 'The configured email sender domain is not verified in Resend yet.'
+          };
+        }
+        if (err.response?.status === 401 || err.response?.status === 403) {
+          return {
+            success: false,
+            error: 'Email service authentication failed. Please contact the administrator.'
+          };
+        }
         return { success: false, error: 'Unable to deliver email OTP right now. Please try again later.' };
       }
     }
