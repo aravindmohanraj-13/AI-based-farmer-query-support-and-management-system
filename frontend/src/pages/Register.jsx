@@ -4,9 +4,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { 
   Sprout, Phone, Lock, User, MapPin, Mail, Globe, 
-  AlertCircle, ChevronDown, CheckCircle2, ShieldCheck, RefreshCw, KeyRound, ArrowRight
+  AlertCircle, ChevronDown, CheckCircle2, ShieldCheck, RefreshCw, ArrowRight, ExternalLink
 } from 'lucide-react';
 import { api } from '../services/api';
+import { API_BASE_URL } from '../config/apiConfig';
 import OtpVerificationModal from '../components/OtpVerificationModal';
 
 export default function Register() {
@@ -33,11 +34,13 @@ export default function Register() {
     }
   }, [locale]);
 
-  // Independent Email & Phone OTP Verification States
+  // Independent Email OTP (Resend) & Phone Ownership Verification (Telegram Bot)
   const [otpModalOpen, setOtpModalOpen] = useState(false);
-  const [activeOtpChannel, setActiveOtpChannel] = useState(null); // 'email' | 'phone'
+  const [activeOtpChannel, setActiveOtpChannel] = useState(null); // 'email'
   const [emailVerificationId, setEmailVerificationId] = useState('');
   const [phoneVerificationId, setPhoneVerificationId] = useState('');
+  const [telegramDeepLink, setTelegramDeepLink] = useState('');
+  const [phoneExpiresIn, setPhoneExpiresIn] = useState(0);
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
   const [targetEmailMasked, setTargetEmailMasked] = useState('');
@@ -51,11 +54,50 @@ export default function Register() {
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Poll Telegram phone verification status every 3s while session is pending
+  useEffect(() => {
+    if (!phoneVerificationId || phoneVerified || !telegramDeepLink) return;
+
+    const pollInterval = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/phone-verify/status/${encodeURIComponent(phoneVerificationId)}`);
+        const data = await res.json();
+        if (data.success && data.verified) {
+          setPhoneVerified(true);
+          setTelegramDeepLink('');
+          setPhoneExpiresIn(0);
+          setError('');
+          setSuccessMsg('Mobile number verified via Telegram successfully!');
+        } else if (data.status === 'EXPIRED' || data.status === 'LOCKED') {
+          setTelegramDeepLink('');
+          setPhoneExpiresIn(0);
+          setPhoneVerificationId('');
+          setError('Phone verification session expired or locked. Please click Verify Phone to try again.');
+        }
+      } catch {
+        // Transient network issue; keep polling until expiry
+      }
+    }, 3000);
+
+    return () => clearInterval(pollInterval);
+  }, [phoneVerificationId, phoneVerified, telegramDeepLink]);
+
+  // Countdown timer for active Telegram link
+  useEffect(() => {
+    if (!telegramDeepLink || phoneVerified || phoneExpiresIn <= 0) return;
+    const timer = setInterval(() => {
+      setPhoneExpiresIn(prev => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [telegramDeepLink, phoneVerified, phoneExpiresIn]);
+
   const handlePhoneChange = (val) => {
     setPhone(val);
-    if (phoneVerified || phoneVerificationId) {
+    if (phoneVerified || phoneVerificationId || telegramDeepLink) {
       setPhoneVerified(false);
       setPhoneVerificationId('');
+      setTelegramDeepLink('');
+      setPhoneExpiresIn(0);
       setTargetPhoneMasked('');
     }
   };
@@ -120,21 +162,26 @@ export default function Register() {
     setSendingPhoneOtp(true);
 
     try {
-      const res = await api.sendPhoneOtp(phone.trim(), 'REGISTRATION');
+      const httpRes = await fetch(`${API_BASE_URL}/auth/phone-verify/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone.trim(), purpose: 'REGISTRATION' })
+      });
+      const res = await httpRes.json();
       setSendingPhoneOtp(false);
 
-      if (res.success) {
+      if (res.success && res.deepLink) {
         setPhoneVerificationId(res.verificationId);
-        setTargetPhoneMasked(res.targetPhoneMasked || res.phone || '');
-        setActiveOtpChannel('phone');
-        setOtpModalOpen(true);
-        setSuccessMsg(res.message || 'SMS OTP sent to your mobile number.');
+        setTargetPhoneMasked(res.phoneMasked || '');
+        setTelegramDeepLink(res.deepLink);
+        setPhoneExpiresIn(res.expiresIn || 300);
+        setSuccessMsg('Tap "Open Telegram to Verify", press Start, and share your phone number.');
       } else {
-        setError(res.message || 'Failed to send SMS OTP. Please check your mobile number.');
+        setError(res.message || 'Unable to start phone verification. Please check your mobile number.');
       }
     } catch (err) {
       setSendingPhoneOtp(false);
-      setError('Unable to reach SMS verification service. Please try again.');
+      setError('Unable to reach phone verification service. Please try again.');
     }
   };
 
@@ -424,6 +471,28 @@ export default function Register() {
                   )}
                   <span>{phoneVerified ? 'Phone Verified' : (sendingPhoneOtp ? 'Sending...' : 'Verify Phone')}</span>
                 </button>
+              </div>
+            )}
+            {!isVerified && telegramDeepLink && !phoneVerified && (
+              <div className="rounded-xl bg-[#E0F2FE] border border-[#7DD3FC] p-3 flex flex-col gap-2 text-[#0C4A6E]">
+                <p className="text-[11px] font-semibold leading-snug">
+                  Free Telegram Verification for <span className="font-mono font-bold">{targetPhoneMasked || phone}</span>:
+                  tap below, press <strong>Start</strong> in Telegram, and tap <strong>Share My Phone Number</strong>.
+                </p>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <a
+                    href={telegramDeepLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-sm transition-all"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Telegram to Verify</span>
+                  </a>
+                  <span className="text-[11px] font-mono font-bold text-[#0369A1]">
+                    Waiting... {Math.floor(phoneExpiresIn / 60)}:{String(phoneExpiresIn % 60).padStart(2, '0')}
+                  </span>
+                </div>
               </div>
             )}
           </div>

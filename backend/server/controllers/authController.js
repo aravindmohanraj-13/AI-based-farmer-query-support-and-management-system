@@ -6,6 +6,7 @@ import { getFarmerDb } from '../models/Farmer.js';
 import { getBuyerDb } from '../models/Buyer.js';
 import { getOtpVerificationDb } from '../models/OtpVerification.js';
 import OtpService from '../services/OtpService.js';
+import TelegramOtpService from '../services/telegramOtpService.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'agrisaarthi-super-secret-key');
 
@@ -511,6 +512,61 @@ export const sendPhoneOtp = (req, res) => {
   return sendOtp({ ...req, body: { ...req.body, email: null } }, res);
 };
 export const getVerificationStatus = getOtpStatus;
+
+// ==========================================
+// ZERO-COST TELEGRAM PHONE VERIFICATION
+// ==========================================
+
+export const startPhoneVerify = async (req, res) => {
+  try {
+    const { phone, purpose = 'REGISTRATION' } = req.body || {};
+    if (!phone) {
+      return res.status(400).json({ success: false, message: 'A valid 10-digit Indian mobile number is required.' });
+    }
+
+    if (purpose === 'REGISTRATION') {
+      const UserDb = getUserDb();
+      const allUsers = await UserDb.find({});
+      const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+      if (cleanPhone) {
+        const phoneExists = allUsers.find(u => u.phone && String(u.phone).replace(/\D/g, '').slice(-10) === cleanPhone);
+        if (phoneExists) {
+          return res.status(400).json({ success: false, message: 'This mobile number is already registered. Please log in.' });
+        }
+      }
+    }
+
+    const result = await TelegramOtpService.startPhoneVerification({ phone, purpose });
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error('startPhoneVerify error:', error.message);
+    return res.status(400).json({ success: false, message: error.message });
+  }
+};
+
+export const getPhoneVerifyStatus = async (req, res) => {
+  try {
+    const verificationId = req.params.verificationId || req.params.id;
+    const result = await TelegramOtpService.getPhoneVerificationStatus(verificationId);
+    return res.status(result.success ? 200 : 404).json(result);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Unable to check phone verification status.' });
+  }
+};
+
+export const telegramWebhook = async (req, res) => {
+  try {
+    const secretHeader = req.headers['x-telegram-bot-api-secret-token'];
+    const result = await TelegramOtpService.handleWebhookUpdate(req.body, secretHeader);
+    if (!result.authorized) {
+      return res.status(401).json({ ok: false });
+    }
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error('telegramWebhook error:', error.message);
+    return res.status(200).json({ ok: true });
+  }
+};
 
 // ==========================================
 // SECURE PASSWORD RECOVERY CONTROLLER
