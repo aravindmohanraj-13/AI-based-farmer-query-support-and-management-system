@@ -280,7 +280,7 @@ class OtpService {
     if (isBothRequested) {
       message = `Verification code sent to both ${this.maskEmail(normalizedEmail)} and ${this.maskPhone(normalizedPhone)}.`;
     } else if (normalizedEmail) {
-      message = `Verification code sent to ${this.maskEmail(normalizedEmail)}.`;
+      message = 'OTP sent successfully to your email address.';
     } else if (normalizedPhone) {
       message = `Verification code sent to ${this.maskPhone(normalizedPhone)}.`;
     }
