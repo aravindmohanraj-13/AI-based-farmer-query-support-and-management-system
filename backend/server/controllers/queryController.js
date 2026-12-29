@@ -172,54 +172,23 @@ export const submitQuery = async (req, res) => {
           conversationHistory
         });
       } catch (err) {
-        console.warn(`[submitQuery] Primary AI Provider (${provider.name}) error: ${err.message}.`);
-        fallbackReason = err.message;
-        const aiServiceUrl = (process.env.AI_SERVICE_URL || '').trim().replace(/\/+$/, '');
-        let pythonHandled = false;
+        console.error(`[submitQuery] Primary AI Provider (${provider.name}) error:`, err.code || err.message);
+        const statusCode = err.code === 'AI_INVALID_REQUEST' ? 400 : (err.code === 'AI_RATE_LIMITED' ? 429 : 503);
+        const safeMessage = err.code === 'AI_NOT_CONFIGURED'
+          ? 'AI assistant is temporarily unavailable. Please try again later.'
+          : err.code === 'AI_AUTHENTICATION_ERROR'
+            ? 'AI assistant authentication failed. Please contact the administrator.'
+            : err.code === 'AI_QUOTA_EXCEEDED'
+              ? 'AI Advisory Temporarily Unavailable. Our AI advisory service has reached its usage limit. Please try again later.'
+              : err.code === 'AI_RATE_LIMITED'
+                ? 'Too many AI requests right now. Please wait a moment and try again.'
+                : 'AI assistant is temporarily unavailable. Please try again later.';
 
-        if (aiServiceUrl) {
-          try {
-            const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(aiServiceUrl);
-            const pyRes = await axios.post(
-              `${aiServiceUrl}/api/process`,
-              { query: queryText, language, context: contextParams },
-              { timeout: 10000, ...(isLoopback ? { proxy: false } : {}) }
-            );
-            if (pyRes.data && pyRes.data.success && pyRes.data.response) {
-              structuredAdvisory = {
-                domain: pyRes.data.domain || 'General Agriculture',
-                complexity: pyRes.data.complexity || 'Simple',
-                confidence: pyRes.data.confidence || 80,
-                crop: contextParams.primaryCrop || 'General Crop',
-                problem: pyRes.data.intent || 'Agronomic Advisory',
-                reason: 'Processed via AgriSaarthi Python AI & RAG Engine',
-                solution: pyRes.data.response,
-                steps: [pyRes.data.response],
-                prevention: null,
-                answer: pyRes.data.response
-              };
-              usedProviderName = 'Python-AI-Engine';
-              usedModelName = 'Flask-RAG-NLP';
-              isFallback = false;
-              pythonHandled = true;
-            }
-          } catch (pyErr) {
-            console.warn(`[submitQuery] Python AI fallback (${aiServiceUrl}) failed: ${pyErr.message}`);
-          }
-        }
-
-        if (!pythonHandled) {
-          const localProvider = ProviderFactory.providers.get('local');
-          structuredAdvisory = await localProvider.generateStructuredAdvisory({
-            query: queryText,
-            language,
-            farmerContext: contextParams,
-            retrievedDocs
-          });
-          usedProviderName = localProvider.name;
-          usedModelName = localProvider.getModel ? localProvider.getModel() : 'local-rag-v1';
-          isFallback = true;
-        }
+        return res.status(statusCode).json({
+          success: false,
+          error: err.code || 'AI_SERVICE_UNAVAILABLE',
+          message: safeMessage
+        });
       }
     }
 
@@ -365,9 +334,9 @@ export const submitQuery = async (req, res) => {
     if (errCode === 'AI_QUOTA_EXCEEDED' || message.includes('Quota') || message.includes('credits') || message.includes('limit')) {
       message = 'AI Advisory Temporarily Unavailable. Our AI advisory service is temporarily unavailable. Please try again later.';
     } else if (errCode === 'AI_NOT_CONFIGURED') {
-      message = 'OpenAI API key is not configured. Add OPENAI_API_KEY to backend environment (.env file).';
+      message = 'AI assistant is temporarily unavailable. Please try again later.';
     } else if (errCode === 'AI_AUTHENTICATION_ERROR') {
-      message = 'OpenAI API authentication failed.';
+      message = 'AI assistant authentication failed. Please contact the administrator.';
     }
 
     return res.status(500).json({
