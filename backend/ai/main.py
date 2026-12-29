@@ -9,6 +9,8 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from dotenv import load_dotenv
 
+load_dotenv()
+
 from translator import translator
 from classifier import nlp_classifier
 from embeddings import search_engine
@@ -16,10 +18,9 @@ from predictor import ml_predictor
 from recommendation import recommendation_engine
 from brief_generator import brief_generator
 
-load_dotenv()
-
-# Setup Gemini API key
+# Setup Gemini API key & model
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 if GEMINI_API_KEY:
   genai.configure(api_key=GEMINI_API_KEY)
 
@@ -184,7 +185,7 @@ def process_query():
             # Increase confidence if there is a good local RAG match
             confidence = max(confidence, int(score * 100))
 
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(GEMINI_MODEL)
         full_prompt = (
           f"{SYSTEM_INSTRUCTION}\n\n"
           f"{context_str}"
@@ -265,7 +266,7 @@ def analyze_plant():
     image_bytes = base64.b64decode(image_base64)
     pil_image = Image.open(io.BytesIO(image_bytes))
 
-    model = genai.GenerativeModel("gemini-1.5-flash")
+    model = genai.GenerativeModel(GEMINI_MODEL)
     
     print("[AI] Sending plant image to Gemini Multimodal API...")
     response = model.generate_content(

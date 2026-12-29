@@ -98,8 +98,8 @@ export const connectDB = async () => {
   } catch (error) {
     lastDbError = error.message;
     console.warn('⚠️ MySQL Connection failed:', error.message);
-    if (requireMysql) {
-      console.error('❌ REQUIRE_MYSQL / production mode active: persistent MySQL database is required.');
+    if (requireMysql && process.env.ALLOW_JSON_DB_FALLBACK !== 'true') {
+      throw new Error(`Persistent MySQL connection is required in production (ALLOW_JSON_DB_FALLBACK!=true): ${error.message}`);
     }
     console.log('🔄 Falling back to local JSON database...');
     useLocalDb = true;
