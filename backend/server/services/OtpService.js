@@ -208,10 +208,10 @@ class OtpService {
       console.log(`   Recipient Phone   : ${normalizedPhone || 'N/A'}`);
       console.log(`   Purpose           : ${purpose}`);
       console.log(`================================================================\n`);
-    }
 
-    if (!this._devOtps) this._devOtps = new Map();
-    this._devOtps.set(verificationId, plainOtp);
+      if (!this._devOtps) this._devOtps = new Map();
+      this._devOtps.set(verificationId, plainOtp);
+    }
 
     // 4. Dispatch OTP to Providers (Email and/or Phone)
     let emailSent = false;
@@ -239,13 +239,16 @@ class OtpService {
       }
     }
 
-    // Determine overall delivery success
-    const isBothRequested = normalizedEmail && normalizedPhone;
-    const atLeastOneSent = emailSent || smsSent;
+    // Determine overall delivery success — never claim success on partial delivery
+    const isBothRequested = Boolean(normalizedEmail && normalizedPhone);
+    const allRequestedSent = isBothRequested ? (emailSent && smsSent) : (emailSent || smsSent);
 
-    if (!atLeastOneSent) {
-      const failureReason = emailError || smsError || 'Unable to deliver verification code right now. Please try again later.';
-      console.error(`❌ [OtpService] OTP delivery failed:`, failureReason);
+    if (!allRequestedSent) {
+      const errors = [];
+      if (normalizedEmail && !emailSent) errors.push(emailError || 'Failed to deliver email OTP.');
+      if (normalizedPhone && !smsSent) errors.push(smsError || 'Failed to deliver SMS OTP.');
+      const failureReason = errors.join(' ') || 'Unable to deliver verification code right now. Please try again later.';
+      console.error(`❌ [OtpService] OTP delivery failed (emailSent=${emailSent}, smsSent=${smsSent}):`, failureReason);
       throw new Error(failureReason);
     }
 
@@ -285,6 +288,7 @@ class OtpService {
     return {
       success: true,
       verificationId,
+      type: isBothRequested ? 'both' : (normalizedEmail ? 'email' : 'phone'),
       emailSent,
       smsSent,
       email: normalizedEmail ? this.maskEmail(normalizedEmail) : null,
