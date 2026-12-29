@@ -12,7 +12,7 @@ export class GeminiProvider extends AIProvider {
   constructor() {
     super('Gemini');
     this.apiKey = process.env.GEMINI_API_KEY || '';
-    this.model = process.env.GEMINI_MODEL || 'gemini-1.5-flash';
+    this.model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
   }
 
   isAvailable() {
@@ -25,7 +25,7 @@ export class GeminiProvider extends AIProvider {
   }
 
   getModel() {
-    return process.env.GEMINI_MODEL || this.model || 'gemini-1.5-flash';
+    return process.env.GEMINI_MODEL || this.model || 'gemini-2.0-flash';
   }
 
   async generateText(prompt, options = {}) {

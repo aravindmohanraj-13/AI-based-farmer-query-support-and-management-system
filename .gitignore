@@ -43,6 +43,8 @@ maven.zip
 mysql_data/
 uploads/
 backend/database/localDb.json
+backend/server/database/localDb.json
+database/localDb.json
 backend/database/backups/
 **/backups/
 

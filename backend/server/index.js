@@ -95,13 +95,16 @@ app.use('/api/', apiRateLimiter);
 
 app.get(['/health', '/api/health'], (req, res) => {
   const provider = ProviderFactory.getProvider();
-  res.status(200).json({
-    success: true,
+  const dbStatus = getDbStatus();
+  const requireMysql = process.env.REQUIRE_MYSQL === 'true' || process.env.NODE_ENV === 'production';
+  const dbHealthy = !requireMysql || dbStatus.connected;
+  res.status(dbHealthy ? 200 : 503).json({
+    success: dbHealthy,
     service: 'agrisaarthi-node-api',
-    status: 'online',
+    status: dbHealthy ? 'online' : 'degraded',
     environment: process.env.NODE_ENV || 'development',
     uptimeSeconds: Math.round(process.uptime()),
-    database: getDbStatus(),
+    database: dbStatus,
     ai: {
       provider: provider.name,
       model: provider.getModel ? provider.getModel() : 'unknown',
@@ -570,21 +573,25 @@ const startServer = async () => {
   await seedDatabase();
   
   if (!process.env.VERCEL) {
-    app.listen(PORT, () => {
+    app.listen(PORT, '0.0.0.0', () => {
       const openAiKey = (process.env.OPENAI_API_KEY || '').trim();
+      const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
       const openAiConfigured = Boolean(openAiKey && !openAiKey.startsWith('YOUR_') && !openAiKey.startsWith('sk-placeholder'));
+      const geminiConfigured = Boolean(geminiKey && !geminiKey.startsWith('YOUR_') && !geminiKey.startsWith('gemini-placeholder'));
       const dbStatus = getDbStatus();
       console.log('=================================');
       console.log('🌾 AgriSaarthi AI Node.js Backend');
-      console.log(`Port: ${PORT}`);
+      console.log(`Bind: 0.0.0.0:${PORT}`);
       console.log(`Database Mode: ${dbStatus.mode} (${dbStatus.database})`);
-      console.log(`OpenAI Configuration: ${openAiConfigured ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
-      console.log(`AI Service: ${openAiConfigured ? 'Available' : 'Unavailable (Check .env)'}`);
+      console.log(`AI Provider: ${process.env.AI_PROVIDER || 'openai'} | OpenAI: ${openAiConfigured ? 'CONFIGURED' : 'NOT CONFIGURED'} | Gemini: ${geminiConfigured ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
       console.log('=================================');
     });
   }
 };
 
-startServer();
+startServer().catch((err) => {
+  console.error('❌ Fatal server startup error:', err.message);
+  process.exit(1);
+});
 
 export default app;

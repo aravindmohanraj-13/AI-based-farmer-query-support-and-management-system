@@ -4,10 +4,12 @@ import google.generativeai as genai
 from openai import OpenAI
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 if GEMINI_API_KEY:
   genai.configure(api_key=GEMINI_API_KEY)
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 openai_client = None
 if OPENAI_API_KEY:
   openai_client = OpenAI(api_key=OPENAI_API_KEY)
@@ -35,7 +37,7 @@ class NLPClassifier:
         }}
         """
         response = openai_client.chat.completions.create(
-          model="gpt-4o-mini",
+          model=OPENAI_MODEL,
           messages=[{"role": "user", "content": prompt}],
           response_format={"type": "json_object"}
         )
@@ -47,7 +49,7 @@ class NLPClassifier:
 
     if GEMINI_API_KEY:
       try:
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(GEMINI_MODEL)
         prompt = f"""
         Analyze the following agricultural query: "{query_text}"
         Classify it into:

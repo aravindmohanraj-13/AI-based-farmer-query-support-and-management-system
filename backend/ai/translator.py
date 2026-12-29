@@ -4,11 +4,13 @@ from openai import OpenAI
 
 # Setup Gemini API key if available
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 if GEMINI_API_KEY:
   genai.configure(api_key=GEMINI_API_KEY)
 
 # Setup OpenAI API key if available
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 openai_client = None
 if OPENAI_API_KEY:
   openai_client = OpenAI(api_key=OPENAI_API_KEY)
@@ -53,6 +55,8 @@ class Translator:
         return "te"
       elif 0x0C80 <= code <= 0x0CFF:
         return "kn"
+      elif 0x0900 <= code <= 0x097F:
+        return "hi"
     return "en"
 
   def translate(self, text, src_lang, target_lang):
@@ -62,10 +66,10 @@ class Translator:
     # Try OpenAI API if key exists
     if OPENAI_API_KEY and openai_client:
       try:
-        lang_names = {"en": "English", "ml": "Malayalam", "ta": "Tamil", "te": "Telugu", "kn": "Kannada"}
+        lang_names = {"en": "English", "ml": "Malayalam", "ta": "Tamil", "te": "Telugu", "kn": "Kannada", "hi": "Hindi"}
         prompt = f"Translate this agricultural query from {lang_names.get(src_lang, src_lang)} to {lang_names.get(target_lang, target_lang)}. Keep it simple, natural, and farmer-friendly: \"{text}\""
         response = openai_client.chat.completions.create(
-          model="gpt-4o-mini",
+          model=OPENAI_MODEL,
           messages=[{"role": "user", "content": prompt}],
           temperature=0.1
         )
@@ -78,8 +82,8 @@ class Translator:
     # Try Gemini API if key exists
     if GEMINI_API_KEY:
       try:
-        model = genai.GenerativeModel("gemini-1.5-flash")
-        lang_names = {"en": "English", "ml": "Malayalam", "ta": "Tamil", "te": "Telugu", "kn": "Kannada"}
+        model = genai.GenerativeModel(GEMINI_MODEL)
+        lang_names = {"en": "English", "ml": "Malayalam", "ta": "Tamil", "te": "Telugu", "kn": "Kannada", "hi": "Hindi"}
         prompt = f"Translate this agricultural text from {lang_names.get(src_lang, src_lang)} to {lang_names.get(target_lang, target_lang)}. No explanation: \"{text}\""
         response = model.generate_content(prompt)
         if response.text:
