@@ -62,7 +62,7 @@ export default function AskQuery() {
           const data = await res.json();
           setAiAvailable(Boolean(data.available));
           if (!data.available) {
-            setErrorMessage('OpenAI API key is not configured. Add OPENAI_API_KEY to backend environment (.env file).');
+            setErrorMessage('AI assistant is temporarily unavailable. Please try again later.');
           } else {
             setErrorMessage('');
           }

@@ -47,13 +47,13 @@ services:
       - key: OTP_SALT
         generateValue: true
       - key: AI_PROVIDER
-        value: gemini
+        value: openai
       - key: GEMINI_MODEL
         value: gemini-2.0-flash
       - key: GEMINI_API_KEY
         sync: false
       - key: OPENAI_MODEL
-        value: gpt-4o-mini
+        value: gpt-4.1-mini
       - key: OPENAI_API_KEY
         sync: false
       - key: AI_SERVICE_URL

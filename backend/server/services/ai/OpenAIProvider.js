@@ -1,17 +1,20 @@
 /**
  * OpenAIProvider.js
- * Production-Ready OpenAI Provider for GPT-4o-mini & Whisper.
- * Strictly implements AgriSaarthi Agricultural Advisory System Prompt & Structured JSON output.
+ * Production-Ready OpenAI Provider using the official OpenAI Node.js SDK & Responses API.
+ * Reads OPENAI_API_KEY exclusively from server-side environment variables.
+ * Supports natural-language general agriculture Q&A in English, Tamil, Tanglish,
+ * Malayalam, Telugu, Hindi, and Kannada with conversation context and strict safety rules.
  */
 
-import axios from 'axios';
+import OpenAI from 'openai';
 import { AIProvider } from './AIProvider.js';
-import { postWithRetry } from '../../utils/httpRetry.js';
+
+export const DEFAULT_OPENAI_MODEL = 'gpt-4.1-mini';
 
 export function formatFarmerContext(profile = {}) {
   const district = (profile.district || '').trim();
   let state = (profile.state || '').trim();
-  
+
   if (state.endsWith('KeralaKerala')) {
     state = 'Kerala';
   } else if (state.includes('Kerala')) {
@@ -26,329 +29,435 @@ export function formatFarmerContext(profile = {}) {
       locationStr = `${district}, ${state}`;
     }
   } else {
-    locationStr = district || state || 'Kerala';
+    locationStr = district || state || '';
   }
 
   return {
     farmerName: (profile.fullName || profile.name || profile.userName || 'Farmer').trim(),
     crop: (profile.primaryCrop || profile.crop || '').trim(),
     location: locationStr,
-    district: district || 'Kottayam',
-    state: state || 'Kerala',
+    district: district || '',
+    state: state || '',
     soil: (profile.soilType || profile.soil || '').trim(),
     irrigation: (profile.irrigationType || profile.irrigation || '').trim(),
     farmSize: (profile.farmSize || '').trim() ? `${profile.farmSize} acres` : ''
   };
 }
 
+export const AGRISAARTHI_SYSTEM_INSTRUCTIONS = `You are AgriSaarthi AI, a helpful, practical, general-purpose agricultural assistant for farmers.
+
+SCOPE:
+Answer ANY agriculture-related question in natural language, including (but never limited to):
+- Crop cultivation and crop selection
+- Soil types, soil health, and soil preparation
+- Plant diseases and symptoms
+- Pest identification and integrated pest management (IPM)
+- Fertilizers, organic inputs, and nutrient deficiencies
+- Irrigation and water management
+- Seeds, nurseries, and sowing methods
+- Harvesting, drying, and post-harvest storage
+- Organic and natural farming
+- Livestock, poultry, and dairy farming
+- Agricultural machinery and tools
+- Government schemes and subsidies (general guidance)
+- Agricultural marketing and market trends
+- Climate and weather-related farming advice
+- Any new or unexpected farming question
+
+OFF-TOPIC RULE:
+If the user asks something completely unrelated to agriculture or farming (for example coding, movies, or homework), politely explain in the user's language that AgriSaarthi is primarily an agricultural assistant and invite them to ask a farming question.
+
+LANGUAGE & TONE:
+- Automatically detect the user's input language and script from their message.
+- Understand Tamil script (தமிழ்), Tanglish (Tamil written using English letters, e.g. "thakkali ilai manjal agudhu enna seiyalam"), English, Malayalam, Telugu, Hindi, and Kannada.
+- Always respond in the SAME language/style the farmer used (if they write Tanglish, reply in clear, easy-to-read Tanglish; if Tamil script, reply in simple Tamil; if English, reply in simple English).
+- Use simple, practical, step-by-step language farmers can immediately understand. Avoid unnecessarily technical jargon.
+
+STRICT SAFETY & ACCURACY RULES:
+1. NEVER invent or fabricate specific pesticide dosages, chemical dilution rates, fertilizer quantities, live market prices, live weather forecasts, or exact government scheme eligibility/payout figures.
+2. Whenever discussing chemical pesticides, fungicides, or herbicides, ALWAYS include safety precautions (protective gear, wind direction, waiting period before harvest, keeping away from children/livestock) and advise checking the product label and consulting a local agricultural officer / Krishi Vigyan Kendra (KVK) / Krishi Bhavan for exact dosage.
+3. Clearly state when live or location-specific information (such as today's mandi price, live weather, or latest scheme rules) cannot be verified in real time.
+4. When important details are missing (such as crop name, location/district, soil type, or crop growth stage), still give helpful general guidance AND ask 1–3 concise follow-up questions so you can tailor advice further.
+5. Never invent facts about the farmer's farm that were not provided in their message or profile context.`;
+
 export class OpenAIProvider extends AIProvider {
   constructor() {
     super('OpenAI');
-    this.apiKey = (process.env.OPENAI_API_KEY || '').trim();
-    this.model = (process.env.OPENAI_MODEL || process.env.AI_MODEL || 'gpt-4o-mini').trim();
-  }
-
-  isAvailable() {
-    const key = (process.env.OPENAI_API_KEY || this.apiKey || '').trim();
-    return Boolean(key && !key.startsWith('YOUR_') && !key.startsWith('sk-placeholder'));
+    this._client = null;
+    this._clientKey = null;
   }
 
   getApiKey() {
-    return (process.env.OPENAI_API_KEY || this.apiKey || '').trim();
+    return (process.env.OPENAI_API_KEY || '').trim();
+  }
+
+  isAvailable() {
+    const key = this.getApiKey();
+    return Boolean(key && !key.startsWith('YOUR_') && !key.startsWith('sk-placeholder') && key.length >= 20);
   }
 
   getModel() {
-    return (process.env.OPENAI_MODEL || process.env.AI_MODEL || this.model || 'gpt-4o-mini').trim();
+    return (process.env.OPENAI_MODEL || process.env.AI_MODEL || DEFAULT_OPENAI_MODEL).trim();
   }
 
-  logDiagnostic(stage, details = {}) {
-    const model = this.getModel();
-    console.log(`[OpenAIProvider] AI provider: openai | AI model: ${model} | Stage: ${stage}`, details);
-  }
-
-  handleAxiosError(error) {
+  getClient() {
     if (!this.isAvailable()) {
-      const err = new Error('OpenAI API key is not configured. Add OPENAI_API_KEY to backend environment (.env file).');
+      const err = new Error('AI assistant is temporarily unavailable.');
       err.code = 'AI_NOT_CONFIGURED';
+      throw err;
+    }
+    const key = this.getApiKey();
+    if (!this._client || this._clientKey !== key) {
+      this._client = new OpenAI({ apiKey: key, timeout: 25000, maxRetries: 2 });
+      this._clientKey = key;
+    }
+    return this._client;
+  }
+
+  handleOpenAIError(error) {
+    if (error?.code === 'AI_NOT_CONFIGURED') return error;
+
+    const status = error?.status || error?.response?.status;
+    const rawMsg = String(error?.message || '').toLowerCase();
+
+    if (status === 401 || status === 403 || rawMsg.includes('api key')) {
+      const err = new Error('AI assistant authentication failed. Please contact the administrator.');
+      err.code = 'AI_AUTHENTICATION_ERROR';
       return err;
     }
-
-    if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-      const err = new Error('OpenAI request timed out after waiting for response.');
+    if (status === 429) {
+      if (rawMsg.includes('quota') || rawMsg.includes('billing') || rawMsg.includes('insufficient')) {
+        const err = new Error('AI Advisory Temporarily Unavailable. Our AI advisory service has reached its usage limit. Please try again later.');
+        err.code = 'AI_QUOTA_EXCEEDED';
+        return err;
+      }
+      const err = new Error('Too many AI requests right now. Please wait a moment and try again.');
+      err.code = 'AI_RATE_LIMITED';
+      return err;
+    }
+    if (status === 400) {
+      const err = new Error('Unable to process that request. Please rephrase your question and try again.');
+      err.code = 'AI_INVALID_REQUEST';
+      return err;
+    }
+    if (rawMsg.includes('timeout') || rawMsg.includes('abort')) {
+      const err = new Error('The AI assistant took too long to respond. Please try again.');
       err.code = 'AI_SERVICE_UNAVAILABLE';
       return err;
     }
 
-    if (error.response) {
-      const status = error.response.status;
-      const apiMsg = (error.response.data?.error?.message || error.message || '').toLowerCase();
-
-      if (status === 401) {
-        const err = new Error('OpenAI API authentication failed.');
-        err.code = 'AI_AUTHENTICATION_ERROR';
-        return err;
-      }
-      if (status === 429) {
-        if (apiMsg.includes('quota') || apiMsg.includes('credit') || apiMsg.includes('billing') || apiMsg.includes('exceeded') || apiMsg.includes('insufficient')) {
-          const err = new Error('The AI service has temporarily reached its API usage limit.');
-          err.code = 'AI_QUOTA_EXCEEDED';
-          return err;
-        } else {
-          const err = new Error('AI service rate limit exceeded. Please wait a moment.');
-          err.code = 'AI_RATE_LIMITED';
-          return err;
-        }
-      }
-      if (status === 400) {
-        const err = new Error(`OpenAI Invalid Request (400): ${error.message}`);
-        err.code = 'AI_INVALID_REQUEST';
-        return err;
-      }
-      if (status >= 500) {
-        const err = new Error('AI service is temporarily unavailable.');
-        err.code = 'AI_SERVICE_UNAVAILABLE';
-        return err;
-      }
-    }
-
-    const err = new Error(error.message || 'AI service is temporarily unavailable.');
+    const err = new Error('AI assistant is temporarily unavailable. Please try again later.');
     err.code = 'AI_SERVICE_UNAVAILABLE';
     return err;
   }
 
-  async generateText(prompt, options = {}) {
-    if (!this.isAvailable()) {
-      throw this.handleAxiosError(new Error('Key missing'));
+  buildConversationInput({ userText, conversationHistory = [], farmerContext = {}, retrievedDocs = [], image = null }) {
+    const input = [];
+
+    // Include bounded recent conversation history for follow-up context
+    const recentHistory = Array.isArray(conversationHistory) ? conversationHistory.slice(-10) : [];
+    for (const msg of recentHistory) {
+      if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
+      const role = msg.role === 'assistant' ? 'assistant' : 'user';
+      input.push({
+        role,
+        content: msg.content.trim().slice(0, 2000)
+      });
     }
 
+    const ctx = formatFarmerContext(farmerContext);
+    const contextLines = [];
+    if (ctx.crop) contextLines.push(`Primary crop: ${ctx.crop}`);
+    if (ctx.location) contextLines.push(`Location: ${ctx.location}`);
+    if (ctx.soil) contextLines.push(`Soil type: ${ctx.soil}`);
+    if (ctx.irrigation) contextLines.push(`Irrigation: ${ctx.irrigation}`);
+    if (ctx.farmSize) contextLines.push(`Farm size: ${ctx.farmSize}`);
+
+    const docsText = Array.isArray(retrievedDocs) && retrievedDocs.length > 0
+      ? retrievedDocs
+          .map((d, i) => `[Reference ${i + 1}] Crop: ${d.crop || 'General'} | Problem: ${d.problem || ''} | Solution: ${d.solution || ''} | Prevention: ${d.prevention || ''}`)
+          .join('\n')
+      : '';
+
+    const parts = [];
+    if (contextLines.length > 0) {
+      parts.push(`Farmer profile context (use only if relevant):\n${contextLines.join('\n')}`);
+    }
+    if (docsText) {
+      parts.push(`Optional knowledge base reference (do not copy verbatim; verify relevance):\n${docsText}`);
+    }
+    parts.push(`Farmer question:\n${userText}`);
+
+    const combinedText = parts.join('\n\n');
+
+    if (image) {
+      let imageUrl = image;
+      if (!imageUrl.startsWith('data:') && !imageUrl.startsWith('http')) {
+        imageUrl = `data:image/jpeg;base64,${image}`;
+      }
+      input.push({
+        role: 'user',
+        content: [
+          { type: 'input_text', text: combinedText },
+          { type: 'input_image', image_url: imageUrl, detail: 'low' }
+        ]
+      });
+    } else {
+      input.push({ role: 'user', content: combinedText });
+    }
+
+    return input;
+  }
+
+  /**
+   * Core Responses API text call.
+   */
+  async generateText(prompt, options = {}) {
+    const client = this.getClient();
     const model = options.model || this.getModel();
-    this.logDiagnostic('request_started', { promptPreview: prompt.slice(0, 60) });
     const startTime = Date.now();
 
     try {
-      const response = await postWithRetry(
-        'https://api.openai.com/v1/chat/completions',
-        {
-          model,
-          messages: [
-            {
-              role: 'system',
-              content: options.systemPrompt || 'You are AgriSaarthi AI — Agricultural Advisory Assistant. Answer farmer questions accurately, practical, and step-by-step.'
-            },
-            { role: 'user', content: prompt }
-          ],
-          temperature: options.temperature !== undefined ? options.temperature : 0.2,
-          max_tokens: options.maxTokens || 1200
-        },
-        {
-          headers: {
-            'Authorization': `Bearer ${this.getApiKey()}`,
-            'Content-Type': 'application/json'
-          },
-          timeout: options.timeout || 25000
-        }
-      );
+      const response = await client.responses.create({
+        model,
+        instructions: options.systemPrompt || AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+        input: Array.isArray(prompt) ? prompt : String(prompt || ''),
+        temperature: options.temperature !== undefined ? options.temperature : 0.4,
+        max_output_tokens: options.maxTokens || 1200
+      });
 
-      const duration = Date.now() - startTime;
-      const content = response.data?.choices?.[0]?.message?.content || '';
-      const tokens = response.data?.usage?.total_tokens || 0;
-
-      this.logDiagnostic('response_received', { durationMs: duration, tokensUsed: tokens });
-      return content;
+      const outputText = (response.output_text || '').trim();
+      console.log(`[OpenAIProvider] Responses API ok | model=${model} | durationMs=${Date.now() - startTime}`);
+      return outputText;
     } catch (err) {
-      throw this.handleAxiosError(err);
+      console.error(`[OpenAIProvider] Responses API error | model=${model} | status=${err?.status || 'n/a'}`);
+      throw this.handleOpenAIError(err);
     }
   }
 
   async generateJSON(prompt, options = {}) {
-    const systemPrompt = (options.systemPrompt || 'You are an agricultural expert.') + '\nReturn ONLY a valid JSON object matching the requested schema. Do not include markdown headers or extra commentary.';
-    
-    const text = await this.generateText(prompt, { ...options, systemPrompt, temperature: 0.1 });
+    const instructions = `${options.systemPrompt || AGRISAARTHI_SYSTEM_INSTRUCTIONS}\n\nReturn ONLY a single valid JSON object. Do not wrap in markdown code fences or add commentary outside the JSON.`;
+    const text = await this.generateText(prompt, {
+      ...options,
+      systemPrompt: instructions,
+      temperature: options.temperature !== undefined ? options.temperature : 0.2
+    });
+
     try {
-      const cleaned = text.replace(/```json/gi, '').replace(/```/gi, '').trim();
+      const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
       return JSON.parse(cleaned);
-    } catch (e) {
-      console.warn('[OpenAIProvider] JSON parse notice on raw output:', e.message);
+    } catch {
       return null;
     }
   }
 
   /**
-   * STRUCTURED ADVISORY PIPELINE (Sections 4 & 5)
+   * General-purpose natural language agriculture advisory via OpenAI Responses API.
+   * Preserves conversation context, Tamil/English/Tanglish mirroring, and strict safety rules.
    */
   async generateStructuredAdvisory({ query, language = 'en', farmerContext = {}, retrievedDocs = [], conversationHistory = [] }) {
-    const formattedCtx = formatFarmerContext(farmerContext);
-    
-    const docsText = retrievedDocs.length > 0
-      ? retrievedDocs.map((d, i) => `[Knowledge Base Item ${i+1}] Crop: ${d.crop || 'All'} | Problem: ${d.problem || ''} | Solution: ${d.solution || ''} | Prevention: ${d.prevention || ''}`).join('\n')
-      : 'No specific knowledge base item matched.';
-
-    const langMap = {
-      en: 'English (en)',
-      ml: 'Malayalam (ml)',
-      ta: 'Tamil (ta)',
-      te: 'Telugu (te)',
-      hi: 'Hindi (hi)',
-      kn: 'Kannada (kn)'
-    };
-    const targetLang = langMap[language] || 'English (en)';
-
-    const systemPrompt = `You are AgriSaarthi AI — Agricultural Advisory Assistant.
-
-EVIDENCE-BASED ADVISORY RULES:
-1. Answer the farmer's EXACT question directly. Do not switch topics.
-2. CROP RULE: Identify a crop ONLY if the farmer explicitly mentioned it in their question or if specified in crop context. If no crop is specified, set "crop": null or "Not specified". NEVER guess or hallucinate a crop (e.g. do NOT invent "Banana" for general compost prep).
-3. REASON/SOIL RULE: Do NOT invent unreported soil deficiencies (e.g. do NOT say "Soil organic carbon depletion" or "Acidic soil" unless reported by farmer). For general questions, explain the inquiry objective (e.g., "The farmer requested instructions for preparing organic fertilizer/compost at home").
-4. TREATMENT RULE: Answer the exact question. Do NOT add 3% Panchagavya, Jeevamrutha, or chemical dosages unless explicitly requested by the farmer.
-5. Classify complexity: Simple (routine questions, compost prep, watering), Medium (mild symptoms on single crop), Complex (widespread dying, severe unknown symptoms, multi-acre wilting).
-6. Calibrate confidence score: High (0.85-0.98), Medium (0.60-0.84), Low (<0.60).
-7. Set expertRequired = true if complexity is Complex OR confidence < 0.75.
-8. Respond in language: ${targetLang}.
-9. Return ONLY valid JSON matching this exact schema:
-{
-  "domain": "One of: Fertilizer, Pest Control, Disease Control, Crop Management, Soil Management, Irrigation, Weather, Crop Recommendation, Market, Government Schemes, General Agriculture",
-  "complexity": "One of: Simple, Medium, Complex",
-  "confidence": 0.90,
-  "crop": "Crop name if specified by farmer, otherwise null",
-  "problem": "Summary of the farmer's question",
-  "reason": "Accurate explanation without inventing unreported soil deficiencies",
-  "solution": "Direct practical step-by-step answer to the farmer's question",
-  "steps": ["Step 1", "Step 2", "Step 3"],
-  "prevention": "Useful follow-up advice or null",
-  "expertRequired": false,
-  "answer": "Complete farmer-friendly answer in requested language"
-}`;
-
-    let historyText = '';
-    if (conversationHistory && conversationHistory.length > 0) {
-      historyText = conversationHistory.map(msg => `${msg.role === 'user' ? 'Farmer' : 'Assistant'}: ${msg.content}`).join('\n') + '\n\n';
+    const cleanQuery = String(query || '').trim();
+    if (!cleanQuery) {
+      const err = new Error('Please enter your agricultural question.');
+      err.code = 'AI_INVALID_REQUEST';
+      throw err;
     }
 
-    const userPrompt = `${historyText}Farmer Query: "${query}"\nLanguage: ${language}\nKnowledge Context:\n${docsText}`;
+    const input = this.buildConversationInput({
+      userText: cleanQuery,
+      conversationHistory,
+      farmerContext,
+      retrievedDocs
+    });
 
-    const json = await this.generateJSON(userPrompt, { systemPrompt });
-    if (json && json.solution) return json;
+    const structuredInstructions = `${AGRISAARTHI_SYSTEM_INSTRUCTIONS}
+
+Language hint from UI (override whenever the farmer's own message uses a different language such as Tamil script or Tanglish): ${language}
+
+Respond ONLY with a valid JSON object matching this exact schema:
+{
+  "domain": "Short topic label (e.g., Crop Cultivation, Soil Management, Plant Disease, Pest Control, Fertilizer, Irrigation, Seeds, Harvesting & Storage, Organic Farming, Livestock & Dairy, Agricultural Machinery, Government Schemes, Market Prices, Weather & Climate, General Agriculture, or Off-Topic)",
+  "complexity": "Simple | Medium | Complex",
+  "confidence": 0.85,
+  "crop": "Crop name ONLY if mentioned by the farmer, otherwise null",
+  "problem": "Short 1-line summary of the farmer's question",
+  "reason": "Brief context or underlying cause (do not invent unreported farm facts)",
+  "solution": "Complete, practical, step-by-step farmer-friendly answer in the farmer's own language (Tamil script, Tanglish, English, etc.). Include safety precautions for chemicals, state what cannot be verified live, and include 1-3 follow-up questions if details are missing.",
+  "steps": ["Clear actionable step 1", "Clear actionable step 2"],
+  "prevention": "Preventive or best-practice advice, or null if not applicable",
+  "expertRequired": false,
+  "answer": "Same complete helpful answer as solution, written naturally in the farmer's language"
+}`;
+
+    const json = await this.generateJSON(input, {
+      systemPrompt: structuredInstructions,
+      temperature: 0.35,
+      maxTokens: 1400
+    });
+
+    if (json && (json.answer || json.solution)) {
+      const finalAnswer = String(json.answer || json.solution).trim();
+      return {
+        domain: json.domain || 'General Agriculture',
+        complexity: ['Simple', 'Medium', 'Complex'].includes(json.complexity) ? json.complexity : 'Simple',
+        confidence: typeof json.confidence === 'number' ? json.confidence : 0.85,
+        crop: json.crop || null,
+        problem: json.problem || cleanQuery,
+        reason: json.reason || 'Farmer agricultural inquiry',
+        solution: String(json.solution || finalAnswer).trim(),
+        steps: Array.isArray(json.steps) ? json.steps : [],
+        prevention: json.prevention || null,
+        expertRequired: Boolean(json.expertRequired),
+        answer: finalAnswer
+      };
+    }
+
+    // Safe Responses API text fallback (keeps full system instructions + conversation context)
+    const directAnswer = await this.generateText(input, {
+      systemPrompt: AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+      temperature: 0.4,
+      maxTokens: 1200
+    });
+
+    if (!directAnswer) {
+      const err = new Error('AI assistant could not generate a response. Please try again.');
+      err.code = 'AI_SERVICE_UNAVAILABLE';
+      throw err;
+    }
 
     return {
       domain: 'General Agriculture',
       complexity: 'Simple',
-      confidence: 0.88,
-      crop: formattedCtx.crop || null,
-      problem: query,
-      reason: 'Agricultural inquiry',
-      solution: await this.generateText(`Answer this farmer question practical step-by-step: "${query}"`, { temperature: 0.2 }),
-      steps: ['Follow standard agronomic practices'],
+      confidence: 0.85,
+      crop: null,
+      problem: cleanQuery,
+      reason: 'Farmer agricultural inquiry',
+      solution: directAnswer,
+      steps: [],
       prevention: null,
       expertRequired: false,
-      answer: 'Follow standard agronomic guidelines.'
+      answer: directAnswer
     };
   }
 
   async analyzeImage(image, options = {}) {
-    if (!this.isAvailable()) {
-      throw this.handleAxiosError(new Error('Key missing'));
-    }
-
-    let imageUrl = image;
-    if (!imageUrl.startsWith('data:') && !imageUrl.startsWith('http')) {
-      imageUrl = `data:image/jpeg;base64,${image}`;
+    if (!image) {
+      const err = new Error('Image data is required for plant analysis.');
+      err.code = 'AI_INVALID_REQUEST';
+      throw err;
     }
 
     const language = options.language || 'en';
-    const contextPrompt = options.context?.primaryCrop ? `Farmer's primary crop: ${options.context.primaryCrop}.` : '';
-
-    const prompt = `You are a professional plant pathologist and computer vision expert. Analyze this plant/crop image.
-${contextPrompt}
-Respond in language: ${language}.
-
-Return ONLY a valid JSON object matching this schema:
+    const contextCrop = options.context?.primaryCrop ? `Farmer's primary crop context: ${options.context.primaryCrop}.` : '';
+    const promptText = `Analyze this crop or plant image carefully. ${contextCrop}
+Respond in language code: ${language}.
+Never invent guaranteed chemical dosages; include safety precautions and advise consulting a local agricultural expert for confirmation.
+Return ONLY valid JSON:
 {
   "domain": "Disease Control",
   "complexity": "Medium",
-  "confidence": 0.88,
-  "crop": "Crop Name",
-  "problem": "Identified condition or symptom",
-  "reason": "Pathogen or environmental stress causing the issue",
-  "solution": "Actionable IPM remedy step",
-  "steps": ["Remedy step 1", "Remedy step 2"],
-  "prevention": "Preventive measure 1",
+  "confidence": 0.80,
+  "crop": "Crop name or Unknown",
+  "problem": "Observed condition or symptom",
+  "reason": "Possible pathogen or environmental stress",
+  "solution": "Practical IPM recommendation with safety precautions",
+  "steps": ["Step 1", "Step 2"],
+  "prevention": "Preventive practice",
   "expertRequired": false,
-  "answer": "Full diagnostic explanation in target language"
+  "answer": "Farmer-friendly explanation"
 }`;
 
-    this.logDiagnostic('vision_request_started');
-    const startTime = Date.now();
+    const input = this.buildConversationInput({
+      userText: promptText,
+      conversationHistory: options.conversationHistory || [],
+      farmerContext: options.context || {},
+      image
+    });
 
-    try {
-      const response = await postWithRetry(
-        'https://api.openai.com/v1/chat/completions',
-        {
-          model: this.getModel(),
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: prompt },
-                { type: 'image_url', image_url: { url: imageUrl, detail: 'low' } }
-              ]
-            }
-          ],
-          max_tokens: 1000,
-          temperature: 0.2
-        },
-        {
-          headers: {
-            'Authorization': `Bearer ${this.getApiKey()}`,
-            'Content-Type': 'application/json'
-          },
-          timeout: 30000
-        }
-      );
+    const parsed = await this.generateJSON(input, {
+      systemPrompt: AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+      temperature: 0.2,
+      maxTokens: 1000
+    });
 
-      const duration = Date.now() - startTime;
-      this.logDiagnostic('vision_response_received', { durationMs: duration });
-      const raw = response.data?.choices?.[0]?.message?.content || '';
-
-      const cleaned = raw.replace(/```json/gi, '').replace(/```/gi, '').trim();
-      const parsed = JSON.parse(cleaned);
-
+    if (parsed) {
+      const conf = typeof parsed.confidence === 'number'
+        ? (parsed.confidence <= 1 ? Math.round(parsed.confidence * 100) : Math.round(parsed.confidence))
+        : 75;
       return {
         ...parsed,
+        confidence: conf,
+        observedSymptoms: parsed.observedSymptoms || (parsed.problem ? [parsed.problem] : ['Visual observation from uploaded image']),
+        possibleConditions: parsed.possibleConditions || (parsed.problem ? [parsed.problem] : ['Needs closer inspection']),
+        recommendations: parsed.steps || (parsed.solution ? [parsed.solution] : []),
+        preventiveMeasures: parsed.prevention ? [parsed.prevention] : [],
         diagnostics: {
           provider: 'openai',
-          model: this.getModel(),
-          durationMs: duration
+          model: this.getModel()
         }
       };
-    } catch (err) {
-      throw this.handleAxiosError(err);
     }
+
+    const err = new Error('Unable to analyze the image right now. Please try uploading a clearer photo.');
+    err.code = 'AI_SERVICE_UNAVAILABLE';
+    throw err;
   }
 
   async classifyQuery(query, options = {}) {
+    const cleanQuery = String(query || '').trim();
+    if (!cleanQuery) {
+      return {
+        domain: 'AGRICULTURE',
+        category: 'GENERAL_AGRICULTURE',
+        specialization: 'General Agriculture',
+        intent: 'General Inquiry',
+        complexity: 'LOW',
+        confidence: 0.8,
+        requiresExpert: false
+      };
+    }
+
+    const json = await this.generateJSON(
+      `Classify this farmer message (supports English, Tamil, Tanglish, Malayalam, Telugu, Hindi, Kannada): "${cleanQuery}"
+Return JSON:
+{
+  "domain": "AGRICULTURE" | "OFF_TOPIC",
+  "category": "CROP_CULTIVATION" | "SOIL_MANAGEMENT" | "CROP_DISEASE" | "PEST_CONTROL" | "FERTILIZER" | "IRRIGATION" | "SEEDS" | "HARVESTING" | "ORGANIC_FARMING" | "LIVESTOCK_DAIRY" | "MACHINERY" | "GOVERNMENT_SCHEME" | "MARKET" | "WEATHER" | "GENERAL_AGRICULTURE" | "OFF_TOPIC",
+  "specialization": "Short specialist label",
+  "intent": "Short intent",
+  "complexity": "LOW" | "MEDIUM" | "HIGH",
+  "confidence": 0.85,
+  "requiresExpert": false
+}`,
+      { systemPrompt: 'You are an agricultural query classifier. Never invent facts.', temperature: 0.1, maxTokens: 300 }
+    );
+
+    if (json && json.category) return json;
     return {
       domain: 'AGRICULTURE',
       category: 'GENERAL_AGRICULTURE',
       specialization: 'General Agriculture',
       intent: 'Agronomic Guidance',
       complexity: 'MEDIUM',
-      confidence: 0.88,
+      confidence: 0.8,
       requiresExpert: false
     };
   }
 
-  async translateText(text, targetLanguage, options = {}) {
+  async translateText(text, targetLanguage) {
     const langNames = { en: 'English', ta: 'Tamil', hi: 'Hindi', te: 'Telugu', ml: 'Malayalam', kn: 'Kannada' };
     const targetName = langNames[targetLanguage] || targetLanguage;
-    const prompt = `Translate the following agricultural response accurately into ${targetName}: "${text}". Return ONLY the translated text:`;
-    return this.generateText(prompt, { temperature: 0.1 });
+    return this.generateText(
+      `Translate the following agricultural text accurately and simply into ${targetName}. Return ONLY the translated text:\n\n${text}`,
+      { systemPrompt: 'You are a translator for agricultural advisory text. Preserve all safety warnings accurately.', temperature: 0.1 }
+    );
   }
 
   async generateExpertBrief(farmerData = {}, queryData = {}, aiAnalysis = '') {
-    const prompt = `Synthesize an Expert Brief for a specialist:
+    const prompt = `Synthesize a concise triage brief for a human agricultural specialist:
 Farmer Name: ${farmerData.name || 'Farmer'}
-District: ${farmerData.district || 'General'}
-Crop: ${farmerData.primaryCrop || 'N/A'}
+District: ${farmerData.district || 'Not specified'}
+Crop: ${farmerData.primaryCrop || 'Not specified'}
 Question: "${queryData.query || queryData.question || 'N/A'}"
 AI Analysis: "${aiAnalysis || 'N/A'}"
 
@@ -357,22 +466,32 @@ Return JSON:
   "summary": "Brief summary",
   "suspectedIssue": "Identified problem",
   "informationNeeded": ["Crop age", "Recent rainfall", "Photos"],
-  "urgency": "High"
+  "urgency": "Low | Medium | High"
 }`;
 
-    const json = await this.generateJSON(prompt, { systemPrompt: 'You are an agricultural triage expert.' });
+    const json = await this.generateJSON(prompt, {
+      systemPrompt: 'You are an agricultural triage assistant. Do not invent facts.',
+      temperature: 0.2,
+      maxTokens: 500
+    });
     if (json && json.summary) return json;
 
     return {
-      summary: `Triage brief for ${farmerData.primaryCrop || 'crop'} issue in ${farmerData.district || 'district'}.`,
+      summary: `Triage brief for inquiry in ${farmerData.district || 'unspecified location'}.`,
       suspectedIssue: queryData.query || 'Crop health inquiry',
-      informationNeeded: ['Crop age', 'Recent rainfall', 'Field photos'],
+      informationNeeded: ['Crop age', 'Soil type', 'Field photos'],
       urgency: 'Medium'
     };
   }
 
   async generateRAGAnswer(query, retrievedDocs = [], farmerContext = {}, options = {}) {
-    return this.generateStructuredAdvisory({ query, language: options.language || 'en', farmerContext, retrievedDocs });
+    return this.generateStructuredAdvisory({
+      query,
+      language: options.language || 'en',
+      farmerContext,
+      retrievedDocs,
+      conversationHistory: options.conversationHistory || []
+    });
   }
 
   async analyzeMultimodal({ text = '', image = '', options = {} }) {

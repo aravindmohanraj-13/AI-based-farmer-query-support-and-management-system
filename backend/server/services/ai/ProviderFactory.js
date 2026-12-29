@@ -20,25 +20,29 @@ class ProviderFactory {
 
   getProvider() {
     const configured = (process.env.AI_PROVIDER || 'openai').trim().toLowerCase();
+    const openai = this.providers.get('openai');
+    const gemini = this.providers.get('gemini');
+
+    if (configured === 'openai') {
+      return openai;
+    }
 
     if (configured === 'gemini') {
-      const g = this.providers.get('gemini');
-      if (g.isAvailable()) return g;
-      return g; // Return gemini provider so it reports error if key missing
+      if (gemini.isAvailable()) return gemini;
+      // Automatically use OpenAI if OPENAI_API_KEY is configured and Gemini key is not set
+      if (openai.isAvailable()) return openai;
+      return gemini;
     }
 
     if (configured === 'grok') {
-      const grok = this.providers.get('grok');
-      if (grok.isAvailable()) return grok;
-      return grok;
+      return this.providers.get('grok');
     }
 
     if (configured === 'local') {
       return this.providers.get('local');
     }
 
-    // Default: OpenAI Provider
-    return this.providers.get('openai');
+    return openai;
   }
 }
 
