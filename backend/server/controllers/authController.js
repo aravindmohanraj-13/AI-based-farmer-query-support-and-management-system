@@ -117,14 +117,11 @@ export const register = async (req, res) => {
       }
     }
 
-    // Enforce BOTH independent OTP verifications for registration
-    if (!phoneVerified || !emailVerified) {
-      const missing = [];
-      if (!emailVerified) missing.push('email address');
-      if (!phoneVerified) missing.push('mobile number');
+    // Enforce EITHER email OR phone verification (at least one verified independently)
+    if (!emailVerified && !phoneVerified) {
       return res.status(400).json({
         success: false,
-        message: `Please verify your ${missing.join(' and ')} by entering the OTP code sent before registering.`
+        message: 'Please verify either your email or phone number to continue.'
       });
     }
 

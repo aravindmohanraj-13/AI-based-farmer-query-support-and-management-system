@@ -48,7 +48,7 @@ export default function Register() {
   const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
   const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
 
-  const isVerified = emailVerified && phoneVerified;
+  const isVerified = emailVerified || phoneVerified;
 
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -241,8 +241,8 @@ export default function Register() {
       password,
       district,
       language,
-      emailVerificationId,
-      phoneVerificationId,
+      emailVerificationId: emailVerified ? emailVerificationId : '',
+      phoneVerificationId: phoneVerified ? phoneVerificationId : '',
       role: 'farmer'
     };
 
@@ -266,12 +266,8 @@ export default function Register() {
     e.preventDefault();
     if (!validateForm(true)) return;
 
-    if (!emailVerified || !emailVerificationId) {
-      setError('Please verify your email address with OTP before registering.');
-      return;
-    }
-    if (!phoneVerified || !phoneVerificationId) {
-      setError('Please verify your mobile number with OTP before registering.');
+    if (!emailVerified && !phoneVerified) {
+      setError('Please verify either your email or phone number to continue.');
       return;
     }
 
@@ -420,17 +416,25 @@ export default function Register() {
               </div>
               <div>
                 <p className={`font-bold ${isVerified ? 'text-[#166534]' : 'text-[#1B4332]'}`}>
-                  {isVerified ? 'Mobile & Email Verified' : 'Dual OTP Verification Required'}
+                  {emailVerified && phoneVerified
+                    ? 'Email & Mobile Verified'
+                    : emailVerified
+                      ? 'Email Verified (Phone Unverified)'
+                      : phoneVerified
+                        ? 'Phone Verified (Email Unverified)'
+                        : 'Verify Email or Phone Number'}
                 </p>
                 <p className="text-[11px] text-[#5F6F52] leading-tight">
-                  {isVerified 
-                    ? 'Both contacts independently verified.' 
-                    : 'Verify both your email and mobile number separately before registering.'}
+                  {emailVerified && phoneVerified
+                    ? 'Both contacts independently verified.'
+                    : isVerified
+                      ? 'Ready to register! You may optionally verify the other contact too.'
+                      : 'Verify either your email address OR mobile number to continue.'}
                 </p>
               </div>
             </div>
 
-            {!isVerified && (
+            {!(emailVerified && phoneVerified) && (
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -473,7 +477,7 @@ export default function Register() {
                 </button>
               </div>
             )}
-            {!isVerified && telegramDeepLink && !phoneVerified && (
+            {telegramDeepLink && !phoneVerified && (
               <div className="rounded-xl bg-[#E0F2FE] border border-[#7DD3FC] p-3 flex flex-col gap-2 text-[#0C4A6E]">
                 <p className="text-[11px] font-semibold leading-snug">
                   Free Telegram Verification for <span className="font-mono font-bold">{targetPhoneMasked || phone}</span>:
@@ -597,7 +601,7 @@ export default function Register() {
                 ? t('common.loading') 
                 : isVerified 
                   ? 'Complete Registration (Verified ✓)' 
-                  : 'Verify Email & Phone to Register'}
+                  : 'Verify Email or Phone to Register'}
             </span>
           </button>
         </form>
