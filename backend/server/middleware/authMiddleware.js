@@ -10,30 +10,31 @@ export const protect = async (req, res, next) => {
   let token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, JWT_SECRET);
-      
-      req.user = {
-        id: decoded.id,
-        role: decoded.role,
-        name: decoded.name,
-        district: decoded.district
-      };
-
-      // Asynchronously update presence heartbeat
-      const UserDb = getUserDb();
-      UserDb.findByIdAndUpdate(decoded.id, { last_active: new Date() }).catch(err => console.error('Heartbeat error:', err));
-      
-      next();
-    } catch (error) {
-      console.error(error);
-      res.status(401).json({ success: false, message: 'Not authorized, token failed' });
-    }
+    token = req.headers.authorization.split(' ')[1];
   }
 
-  if (!token) {
-    res.status(401).json({ success: false, message: 'Not authorized, no token' });
+  if (!token || token === 'null' || token === 'undefined') {
+    return res.status(401).json({ success: false, message: 'Not authorized, no token' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    req.user = {
+      id: decoded.id,
+      role: decoded.role,
+      name: decoded.name,
+      district: decoded.district
+    };
+
+    // Asynchronously update presence heartbeat
+    const UserDb = getUserDb();
+    UserDb.findByIdAndUpdate(decoded.id, { last_active: new Date() }).catch(err => console.error('Heartbeat error:', err));
+
+    return next();
+  } catch (error) {
+    console.error('JWT verification error:', error.message);
+    return res.status(401).json({ success: false, message: 'Not authorized, token failed' });
   }
 };
 

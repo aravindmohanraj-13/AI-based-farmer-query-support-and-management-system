@@ -123,6 +123,8 @@ const initializeTables = async () => {
       profileImage VARCHAR(255) DEFAULT '',
       onboardingCompleted TINYINT(1) DEFAULT 0,
       last_active TIMESTAMP NULL DEFAULT NULL,
+      lastActive VARCHAR(64) DEFAULT NULL,
+      isOnline TINYINT(1) DEFAULT 0,
       createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )`,
@@ -452,6 +454,16 @@ const initializeTables = async () => {
     // Ignore error if column already exists
   }
   try {
+    await pool.execute('ALTER TABLE users ADD COLUMN lastActive VARCHAR(64) DEFAULT NULL');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
+    await pool.execute('ALTER TABLE users ADD COLUMN isOnline TINYINT(1) DEFAULT 0');
+  } catch (error) {
+    // Ignore error if column already exists
+  }
+  try {
     await pool.execute('ALTER TABLE queries ADD COLUMN resolved_at TIMESTAMP NULL DEFAULT NULL');
   } catch (error) {
     // Ignore error if column already exists
@@ -726,6 +738,9 @@ export class MySQLCollection {
     if (item.availability !== undefined) {
       item.availability = !!item.availability;
     }
+    if (item.isOnline !== undefined) {
+      item.isOnline = !!item.isOnline;
+    }
 
     return item;
   }
@@ -785,6 +800,9 @@ export class MySQLCollection {
     if (cleanData.availability !== undefined) {
       cleanData.availability = cleanData.availability ? 1 : 0;
     }
+    if (cleanData.isOnline !== undefined) {
+      cleanData.isOnline = cleanData.isOnline ? 1 : 0;
+    }
 
     const columns = Object.keys(cleanData);
     const placeholders = columns.map(() => '?').join(', ');
@@ -825,6 +843,9 @@ export class MySQLCollection {
     }
     if (cleanUpdate.availability !== undefined) {
       cleanUpdate.availability = cleanUpdate.availability ? 1 : 0;
+    }
+    if (cleanUpdate.isOnline !== undefined) {
+      cleanUpdate.isOnline = cleanUpdate.isOnline ? 1 : 0;
     }
 
     const columns = Object.keys(cleanUpdate);
