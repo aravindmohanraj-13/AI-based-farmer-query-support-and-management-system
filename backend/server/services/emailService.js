@@ -26,9 +26,10 @@ class EmailService {
   /**
    * Send Real OTP Email to the target email address
    * Provider priority:
-   *   1. Explicit EMAIL_PROVIDER=resend or RESEND_API_KEY (HTTPS port 443 — safe on Render Free)
-   *   2. Explicit EMAIL_PROVIDER=sendgrid or SENDGRID_API_KEY (HTTPS port 443)
-   *   3. SMTP / Nodemailer (blocked on Render Free ports 465/587)
+   *   1. Explicit EMAIL_PROVIDER=apps_script or APPS_SCRIPT_EMAIL_URL (FREE Gmail MailApp over HTTPS port 443 — no custom domain needed!)
+   *   2. Explicit EMAIL_PROVIDER=resend or RESEND_API_KEY (HTTPS port 443 — custom domain needed for external recipients)
+   *   3. Explicit EMAIL_PROVIDER=sendgrid or SENDGRID_API_KEY (HTTPS port 443)
+   *   4. SMTP / Nodemailer (blocked on Render Free ports 465/587)
    * @param {string} email Target recipient email (e.g. 'farmer@example.com')
    * @param {string} otp 6-digit plain OTP
    * @param {string} [purpose] Verification purpose (e.g., 'REGISTRATION', 'PASSWORD_RESET')
@@ -76,7 +77,93 @@ class EmailService {
       </div>
     `;
 
-    // 1. Check Resend HTTPS API Configuration (Preferred — works on Render Free port 443)
+    // 0. Check Google Apps Script MailApp HTTPS Relay (FREE Gmail — 100 recipients/day, no domain needed)
+    const appsScriptUrl = (process.env.APPS_SCRIPT_EMAIL_URL || '').trim();
+    const appsScriptSecret = (process.env.APPS_SCRIPT_EMAIL_SECRET || '').trim();
+    const useAppsScript = configuredProvider === 'apps_script' ||
+      (Boolean(appsScriptUrl) && configuredProvider !== 'resend' && configuredProvider !== 'sendgrid' && configuredProvider !== 'smtp');
+
+    if (useAppsScript) {
+      if (!appsScriptUrl || !appsScriptSecret) {
+        console.error('❌ [EmailService:AppsScript] APPS_SCRIPT_EMAIL_URL or APPS_SCRIPT_EMAIL_SECRET is missing.');
+        return {
+          success: false,
+          notConfigured: true,
+          error: 'Email verification service is not configured yet. Please contact the administrator.'
+        };
+      }
+
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(appsScriptUrl)) {
+        console.error('❌ [EmailService:AppsScript] Invalid Apps Script Web App URL format.');
+        return {
+          success: false,
+          error: 'Email service endpoint configuration is invalid. Please contact the administrator.'
+        };
+      }
+
+      if (appsScriptSecret.length < 16) {
+        console.error('❌ [EmailService:AppsScript] APPS_SCRIPT_EMAIL_SECRET must be at least 16 characters.');
+        return {
+          success: false,
+          error: 'Email service security configuration is invalid. Please contact the administrator.'
+        };
+      }
+
+      try {
+        const fromNameMatch = fromAddress.match(/^"?([^"<]+)"?\s*</);
+        const fromName = fromNameMatch ? fromNameMatch[1].trim() : 'AgriSaarthi AI';
+
+        const response = await axios.post(
+          appsScriptUrl,
+          {
+            secret: appsScriptSecret,
+            to: formattedEmail,
+            subject,
+            text: textBody,
+            html: htmlBody,
+            fromName
+          },
+          {
+            headers: { 'Content-Type': 'application/json' },
+            timeout: 15000,
+            maxRedirects: 5
+          }
+        );
+
+        const body = response.data || {};
+        if (response.status >= 200 && response.status < 300 && body.ok === true) {
+          console.log(`✉️ [EmailService:AppsScript] Email accepted for ${formattedEmail.slice(0, 2)}****@${formattedEmail.split('@')[1]} (remainingQuota=${body.remainingQuota ?? 'unknown'})`);
+          return { success: true, messageId: 'apps_script_ok', provider: 'apps_script' };
+        }
+
+        const errCode = body.error || 'SEND_FAILED';
+        console.error('❌ [EmailService:AppsScript Rejected]:', errCode, body.message || '');
+        if (errCode === 'QUOTA_EXCEEDED') {
+          return {
+            success: false,
+            error: 'Daily free email verification limit reached. Please try again tomorrow.'
+          };
+        }
+        if (errCode === 'UNAUTHORIZED') {
+          return {
+            success: false,
+            error: 'Email service authentication failed. Please contact the administrator.'
+          };
+        }
+        if (errCode === 'INVALID_EMAIL') {
+          return {
+            success: false,
+            error: 'Please enter a valid email address.'
+          };
+        }
+        return { success: false, error: 'Unable to deliver email OTP right now. Please try again later.' };
+      } catch (err) {
+        console.error('❌ [EmailService:AppsScript Error]:', err.message || 'Network error');
+        return { success: false, error: 'Unable to deliver email OTP right now. Please try again later.' };
+      }
+    }
+
+    // 1. Check Resend HTTPS API Configuration (Preferred when custom domain is verified — works on Render Free port 443)
     const resendKey = (process.env.RESEND_API_KEY || (configuredProvider === 'resend' ? process.env.EMAIL_API_KEY : '') || '').trim();
     if (configuredProvider === 'resend' || (resendKey && configuredProvider !== 'smtp' && configuredProvider !== 'sendgrid')) {
       if (!resendKey || resendKey.startsWith('YOUR_')) {
