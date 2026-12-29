@@ -16,6 +16,7 @@ services:
   - type: web
     name: agrisaarthi-node-api
     runtime: node
+    plan: free
     rootDir: backend/server
     buildCommand: npm ci --omit=dev
     startCommand: node index.js
@@ -89,6 +90,7 @@ services:
   - type: web
     name: agrisaarthi-python-ai
     runtime: python
+    plan: free
     rootDir: backend/ai
     buildCommand: pip install -r requirements.txt gunicorn
     startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 main:app
@@ -112,6 +114,8 @@ services:
   - type: web
     name: agrisaarthi-auth-service
     runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
     dockerfilePath: backend/auth-service/Dockerfile
     dockerContext: backend/auth-service
     healthCheckPath: /health
@@ -157,6 +161,8 @@ services:
   - type: web
     name: agrisaarthi-farmer-service
     runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
     dockerfilePath: backend/farmer-service/Dockerfile
     dockerContext: backend/farmer-service
     healthCheckPath: /health
