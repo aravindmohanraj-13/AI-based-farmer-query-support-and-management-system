@@ -10,6 +10,80 @@ import {
   HelpCircle, Eye, Activity, Cpu, Leaf, UserCheck, Clock
 } from 'lucide-react';
 
+const VOICE_LANGUAGES = [
+  { code: 'auto', label: 'Auto-Detect', bcp47: 'en-IN' },
+  { code: 'ta', label: 'தமிழ் (Tamil)', bcp47: 'ta-IN' },
+  { code: 'en', label: 'English (India)', bcp47: 'en-IN' },
+  { code: 'hi', label: 'हिन्दी (Hindi)', bcp47: 'hi-IN' },
+  { code: 'te', label: 'తెలుగు (Telugu)', bcp47: 'te-IN' },
+  { code: 'kn', label: 'ಕನ್ನಡ (Kannada)', bcp47: 'kn-IN' },
+  { code: 'ml', label: 'മലയാളം (Malayalam)', bcp47: 'ml-IN' },
+  { code: 'mr', label: 'मराठी (Marathi)', bcp47: 'mr-IN' },
+  { code: 'bn', label: 'বাংলা (Bengali)', bcp47: 'bn-IN' },
+  { code: 'gu', label: 'ગુજરાતી (Gujarati)', bcp47: 'gu-IN' },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ (Punjabi)', bcp47: 'pa-IN' },
+  { code: 'ur', label: 'اردو (Urdu)', bcp47: 'ur-IN' }
+];
+
+const TTS_VOICES = [
+  { id: 'alloy', label: 'Balanced' },
+  { id: 'nova', label: 'Warm Female' },
+  { id: 'shimmer', label: 'Clear Female' },
+  { id: 'echo', label: 'Clear Male' },
+  { id: 'fable', label: 'Expressive' },
+  { id: 'onyx', label: 'Deep Male' }
+];
+
+const MAX_RECORDING_SECONDS = 60;
+
+function getBcp47ForLang(code = 'en') {
+  const clean = String(code || '').toLowerCase().split(/[-_]/)[0];
+  const found = VOICE_LANGUAGES.find(l => l.code === clean && l.code !== 'auto');
+  return found ? found.bcp47 : 'en-IN';
+}
+
+function getLangLabel(code = 'en') {
+  const clean = String(code || '').toLowerCase().split(/[-_]/)[0];
+  const found = VOICE_LANGUAGES.find(l => l.code === clean);
+  return found ? found.label : String(code || 'English').toUpperCase();
+}
+
+function detectScriptLanguage(text = '', fallbackLang = 'en') {
+  if (!text || typeof text !== 'string') return fallbackLang === 'auto' ? 'en' : (fallbackLang || 'en');
+  if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+  if (/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+  if (/[\u0C00-\u0C7F]/.test(text)) return 'te';
+  if (/[\u0C80-\u0CFF]/.test(text)) return 'kn';
+  if (/[\u0980-\u09FF]/.test(text)) return 'bn';
+  if (/[\u0A80-\u0AFF]/.test(text)) return 'gu';
+  if (/[\u0A00-\u0A7F]/.test(text)) return 'pa';
+  if (/[\u0600-\u06FF]/.test(text)) return 'ur';
+  if (/[\u0900-\u097F]/.test(text)) return fallbackLang === 'mr' ? 'mr' : 'hi';
+  return fallbackLang === 'auto' ? 'en' : (fallbackLang || 'en');
+}
+
+function cleanTextForSpeech(text = '') {
+  return String(text || '')
+    .replace(/[*#_`~[\]]/g, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\n+/g, '. ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pickBestBrowserVoice(bcp47 = 'en-IN') {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  const target = bcp47.toLowerCase();
+  const shortCode = target.split('-')[0];
+  return (
+    voices.find(v => v.lang?.toLowerCase() === target) ||
+    voices.find(v => v.lang?.toLowerCase().startsWith(shortCode)) ||
+    null
+  );
+}
+
 export default function AskQuery() {
   const { token, user } = useAuth();
   const { t, locale } = useI18n();
@@ -29,17 +103,32 @@ export default function AskQuery() {
     }
   }, [location?.state]);
   
-  // Real Audio MediaRecorder State
+  // Voice Language & TTS Settings
+  const [voiceLang, setVoiceLang] = useState(() => {
+    const cleanLocale = String(locale || 'auto').toLowerCase().split(/[-_]/)[0];
+    return VOICE_LANGUAGES.some(l => l.code === cleanLocale) ? cleanLocale : 'auto';
+  });
+  const [ttsVoice, setTtsVoice] = useState('alloy');
+  const [voiceTranscriptNotice, setVoiceTranscriptNotice] = useState('');
+  const [voiceInfoNotice, setVoiceInfoNotice] = useState('');
+  const [lastSpokenLang, setLastSpokenLang] = useState('');
+
+  // Audio Recording State (OpenAI Whisper-1 + Browser SpeechRecognition fallback)
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingMode, setRecordingMode] = useState(''); // 'server' | 'browser'
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [transcribing, setTranscribing] = useState(false);
   const [pipelineStatus, setPipelineStatus] = useState('');
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const recordingTimerRef = useRef(null);
   const streamRef = useRef(null);
+  const speechRecRef = useRef(null);
+  const queryInputRef = useRef(null);
 
-  // Audio Playback
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  // Audio Playback State (per-message speaker buttons)
+  const [playingKey, setPlayingKey] = useState(null);
+  const [loadingTtsKey, setLoadingTtsKey] = useState(null);
   const audioPlayerRef = useRef(null);
 
   // Response State
@@ -49,6 +138,9 @@ export default function AskQuery() {
   const [aiAvailable, setAiAvailable] = useState(true);
   const [conversationHistory, setConversationHistory] = useState([]);
   const chatEndRef = useRef(null);
+
+  const supportsBrowserSTT = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const supportsBrowserTTS = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -73,28 +165,207 @@ export default function AskQuery() {
     };
     checkAiHealth();
 
+    if (supportsBrowserTTS) {
+      window.speechSynthesis.getVoices();
+    }
+
     return () => {
       stopRecordingCleanup();
-      if (audioPlayerRef.current) {
-        audioPlayerRef.current.pause();
-      }
+      stopAllAudioPlayback();
     };
   }, []);
 
   const stopRecordingCleanup = () => {
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
+    if (speechRecRef.current) {
+      try {
+        speechRecRef.current.onresult = null;
+        speechRecRef.current.onerror = null;
+        speechRecRef.current.onend = null;
+        speechRecRef.current.stop();
+      } catch (e) {}
+      speechRecRef.current = null;
+    }
     setIsRecording(false);
+    setRecordingMode('');
+  };
+
+  const stopAllAudioPlayback = () => {
+    if (audioPlayerRef.current) {
+      try {
+        audioPlayerRef.current.pause();
+        audioPlayerRef.current.src = '';
+      } catch (e) {}
+      audioPlayerRef.current = null;
+    }
+    if (supportsBrowserTTS) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {}
+    }
+    setPlayingKey(null);
+    setLoadingTtsKey(null);
+  };
+
+  const handleMicPermissionError = (err) => {
+    const name = err?.name || '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      setErrorMessage('Microphone permission was denied. Please allow microphone access in your browser settings and try again.');
+    } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      setErrorMessage('No microphone was found on this device. Please connect a microphone or type your question.');
+    } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+      setErrorMessage('Your microphone is currently being used by another app. Close it and try again.');
+    } else {
+      setErrorMessage('Unable to start voice recording. Please check microphone permissions or type your question.');
+    }
+  };
+
+  const applyRecognizedTranscript = (text, detectedLang = '', sourceLabel = 'Speech') => {
+    const clean = String(text || '').trim();
+    if (!clean) {
+      setErrorMessage('No speech was detected. Please speak clearly and try again.');
+      return;
+    }
+    setQueryText(prev => (prev.trim() ? `${prev.trim()} ${clean}` : clean));
+    const effectiveLang = detectedLang || detectScriptLanguage(clean, voiceLang === 'auto' ? (locale || 'en') : voiceLang);
+    setLastSpokenLang(effectiveLang);
+    setVoiceTranscriptNotice(`${sourceLabel} recognized (${getLangLabel(effectiveLang)}). Please review or edit your question below, then tap Submit.`);
+    setErrorMessage('');
+    setTimeout(() => {
+      queryInputRef.current?.focus();
+    }, 50);
+  };
+
+  const startBrowserSpeechRecognition = () => {
+    if (!supportsBrowserSTT) {
+      setErrorMessage('Browser live dictation is not supported in this browser. Please try Chrome or Edge, or type your question.');
+      return;
+    }
+    setErrorMessage('');
+    setVoiceInfoNotice('');
+    setVoiceTranscriptNotice('');
+
+    try {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const recognition = new SpeechRecognition();
+      const targetLang = voiceLang === 'auto' ? (locale && locale !== 'auto' ? locale : 'en') : voiceLang;
+      recognition.lang = getBcp47ForLang(targetLang);
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      let collectedText = '';
+
+      recognition.onstart = () => {
+        speechRecRef.current = recognition;
+        setIsRecording(true);
+        setRecordingMode('browser');
+        setPipelineStatus('listening');
+        setRecordingSeconds(0);
+        recordingTimerRef.current = setInterval(() => {
+          setRecordingSeconds(prev => {
+            if (prev + 1 >= MAX_RECORDING_SECONDS) {
+              try { recognition.stop(); } catch (e) {}
+            }
+            return prev + 1;
+          });
+        }, 1000);
+      };
+
+      recognition.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            const segment = event.results[i][0]?.transcript || '';
+            collectedText = `${collectedText} ${segment}`.trim();
+          }
+        }
+      };
+
+      recognition.onerror = (event) => {
+        const code = event?.error || '';
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          setErrorMessage('Microphone permission was denied. Please allow microphone access in your browser settings.');
+        } else if (code === 'no-speech') {
+          setErrorMessage('No speech was detected. Please speak clearly into your microphone and try again.');
+        } else if (code === 'audio-capture') {
+          setErrorMessage('No microphone was found on this device.');
+        } else if (code !== 'aborted') {
+          setErrorMessage('Browser speech recognition encountered an error. Please try again or type your question.');
+        }
+        stopRecordingCleanup();
+        setPipelineStatus('');
+      };
+
+      recognition.onend = () => {
+        stopRecordingCleanup();
+        setPipelineStatus('');
+        if (collectedText.trim()) {
+          applyRecognizedTranscript(collectedText.trim(), targetLang, 'Browser voice dictation');
+        }
+      };
+
+      recognition.start();
+    } catch (err) {
+      handleMicPermissionError(err);
+      stopRecordingCleanup();
+      setPipelineStatus('');
+    }
+  };
+
+  const transcribeRecordedAudio = async (base64Audio, audioMimeType) => {
+    setTranscribing(true);
+    setPipelineStatus('transcribing');
+    setErrorMessage('');
+    setVoiceInfoNotice('');
+
+    try {
+      const response = await api.speechToText(base64Audio, voiceLang, audioMimeType, token);
+
+      if (response && response.success && response.text) {
+        applyRecognizedTranscript(response.text, response.language, 'Whisper AI');
+      } else {
+        const serverMsg = response?.error || response?.message || 'Speech recognition failed. Please try again.';
+        setErrorMessage(
+          supportsBrowserSTT
+            ? `${serverMsg} You can also tap "Browser Mic" to dictate directly.`
+            : serverMsg
+        );
+      }
+    } catch (err) {
+      console.error('Speech-to-text error:', err);
+      setErrorMessage(
+        supportsBrowserSTT
+          ? 'Unable to reach speech recognition service. Please try "Browser Mic" or type your question.'
+          : 'Unable to reach speech recognition service. Please try again.'
+      );
+    } finally {
+      setTranscribing(false);
+      setPipelineStatus('');
+    }
   };
 
   const startRecording = async () => {
+    if (submitting || transcribing) return;
+    stopAllAudioPlayback();
     setErrorMessage('');
-    setResult(null);
+    setVoiceInfoNotice('');
+    setVoiceTranscriptNotice('');
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      if (supportsBrowserSTT) {
+        startBrowserSpeechRecognition();
+      } else {
+        setErrorMessage('Voice recording is not supported on this browser. Please use Chrome, Edge, or Safari, or type your question.');
+      }
+      return;
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -106,6 +377,8 @@ export default function AskQuery() {
         mimeType = 'audio/webm;codecs=opus';
       } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
         mimeType = 'audio/mp4';
+      } else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) {
+        mimeType = 'audio/ogg;codecs=opus';
       } else if (MediaRecorder.isTypeSupported('audio/wav')) {
         mimeType = 'audio/wav';
       }
@@ -121,19 +394,28 @@ export default function AskQuery() {
 
       mediaRecorder.onstart = () => {
         setIsRecording(true);
+        setRecordingMode('server');
         setPipelineStatus('listening');
         setRecordingSeconds(0);
         recordingTimerRef.current = setInterval(() => {
-          setRecordingSeconds(prev => prev + 1);
+          setRecordingSeconds(prev => {
+            if (prev + 1 >= MAX_RECORDING_SECONDS) {
+              if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+                mediaRecorderRef.current.stop();
+              }
+            }
+            return prev + 1;
+          });
         }, 1000);
       };
 
-      mediaRecorder.onstop = async () => {
+      mediaRecorder.onstop = () => {
+        const chunks = audioChunksRef.current;
         stopRecordingCleanup();
-        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+        const audioBlob = new Blob(chunks, { type: mimeType });
         
         if (audioBlob.size < 500) {
-          setErrorMessage('No speech was detected. Please try speaking again.');
+          setErrorMessage('No speech was detected. Please speak clearly and try again.');
           setPipelineStatus('');
           return;
         }
@@ -141,7 +423,7 @@ export default function AskQuery() {
         const reader = new FileReader();
         reader.onloadend = async () => {
           const base64Audio = reader.result;
-          await processVoiceAndMultimodalQuery(base64Audio, mimeType);
+          await transcribeRecordedAudio(base64Audio, mimeType);
         };
         reader.readAsDataURL(audioBlob);
       };
@@ -149,100 +431,70 @@ export default function AskQuery() {
       mediaRecorder.start(250);
     } catch (err) {
       console.error('Microphone access failed:', err);
-      setErrorMessage('Microphone access denied. Please enable microphone permissions in your browser.');
+      handleMicPermissionError(err);
       stopRecordingCleanup();
       setPipelineStatus('');
     }
   };
 
   const stopRecording = () => {
+    if (recordingMode === 'browser' && speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch (e) {
+        stopRecordingCleanup();
+        setPipelineStatus('');
+      }
+      return;
+    }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       setPipelineStatus('transcribing');
       mediaRecorderRef.current.stop();
     }
   };
 
-  const processVoiceAndMultimodalQuery = async (base64Audio, audioMimeType) => {
-    setSubmitting(true);
-    setPipelineStatus('transcribing');
-    setErrorMessage('');
-    setResult(null);
-
-    try {
-      const payload = {
-        audio: base64Audio,
-        audioMimeType,
-        query: queryText.trim(),
-        text: queryText.trim(),
-        image: imagePreview || null,
-        crop: selectedCrop || user?.primaryCrop || '',
-        language: locale || 'en',
-        conversationHistory
-      };
-
-      const response = await api.submitQuery(payload, token);
-
-      if (response && response.success) {
-        setResult(response);
-        setConversationHistory(prev => [
-          ...prev.slice(-10),
-          { role: 'user', content: queryText || 'Voice Query' },
-          { role: 'assistant', content: response.answer || response.solution }
-        ]);
-        setQueryText('');
-        clearImage();
-
-        if (response.audioData) {
-          playAudioResponse(response.audioData, response.audioMimeType);
-        }
-      } else {
-        setResult(null);
-        setErrorMessage(response.message || response.error || 'AI service unavailable. Please check your OpenAI configuration.');
-      }
-    } catch (err) {
-      console.error('Submit voice query error:', err);
-      setResult(null);
-      setErrorMessage('Unable to contact the AI service. Please verify backend server status.');
-    } finally {
-      setSubmitting(false);
-      setPipelineStatus('');
-    }
-  };
-
   const handleTextSubmit = async (e) => {
     if (e) e.preventDefault();
-    if ((!queryText.trim() && !imagePreview) || submitting) return;
+    if ((!queryText.trim() && !imagePreview) || submitting || transcribing) return;
 
+    stopAllAudioPlayback();
     setSubmitting(true);
     setErrorMessage('');
+    setVoiceInfoNotice('');
+    setVoiceTranscriptNotice('');
     setResult(null);
     setPipelineStatus('analyzing');
 
+    const submittedText = queryText.trim();
+    const detectedInputLang = detectScriptLanguage(
+      submittedText,
+      lastSpokenLang || (voiceLang !== 'auto' ? voiceLang : (locale || 'en'))
+    );
+
     try {
       const payload = {
-        query: queryText.trim(),
-        text: queryText.trim(),
+        query: submittedText,
+        text: submittedText,
         image: imagePreview || null,
         crop: selectedCrop || user?.primaryCrop || '',
-        language: locale || 'en',
-        conversationHistory
+        language: detectedInputLang || locale || 'en',
+        conversationHistory: conversationHistory.map(({ role, content }) => ({ role, content }))
       };
 
       const response = await api.submitQuery(payload, token);
 
       if (response && response.success) {
-        setResult(response);
+        const answerText = response.answer || response.solution || response.responseText || '';
+        const answerLang = detectScriptLanguage(answerText, detectedInputLang);
+        setResult({ ...response, _detectedLanguage: answerLang });
         setConversationHistory(prev => [
           ...prev.slice(-10),
-          { role: 'user', content: queryText },
-          { role: 'assistant', content: response.answer || response.solution }
+          { role: 'user', content: submittedText || 'Crop Image Query', language: detectedInputLang },
+          { role: 'assistant', content: answerText, language: answerLang }
         ]);
         setQueryText('');
+        setLastSpokenLang('');
         clearImage();
-
-        if (response.audioData) {
-          playAudioResponse(response.audioData, response.audioMimeType);
-        }
       } else {
         setResult(null);
         if (response.error === 'AI_QUOTA_EXCEEDED' || (response.message && (response.message.includes('usage limit') || response.message.includes('Unavailable')))) {
@@ -279,45 +531,110 @@ export default function AskQuery() {
   };
 
   const handleClearChat = () => {
+    stopAllAudioPlayback();
     setConversationHistory([]);
     setResult(null);
     setQueryText('');
     setErrorMessage('');
+    setVoiceTranscriptNotice('');
+    setVoiceInfoNotice('');
+    setLastSpokenLang('');
     clearImage();
   };
 
-  const playAudioResponse = (audioBase64, mimeType = 'audio/mp3') => {
+  const speakWithBrowserTTS = (text, langCode = 'en', key = 'result') => {
+    if (!supportsBrowserTTS) {
+      setVoiceInfoNotice('Text-to-speech playback is not supported in this browser.');
+      setPlayingKey(null);
+      return;
+    }
     try {
-      if (audioPlayerRef.current) {
-        audioPlayerRef.current.pause();
+      window.speechSynthesis.cancel();
+      const bcp47 = getBcp47ForLang(langCode);
+      const clean = cleanTextForSpeech(text).slice(0, 1200);
+      if (!clean) {
+        setPlayingKey(null);
+        return;
       }
-      const audioUrl = `data:${mimeType};base64,${audioBase64}`;
-      const player = new Audio(audioUrl);
-      audioPlayerRef.current = player;
-      setIsPlayingAudio(true);
-
-      player.onended = () => setIsPlayingAudio(false);
-      player.onerror = () => setIsPlayingAudio(false);
-      player.play().catch(e => {
-        console.warn('Auto-play blocked by browser:', e);
-        setIsPlayingAudio(false);
-      });
-    } catch (err) {
-      setIsPlayingAudio(false);
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.lang = bcp47;
+      utterance.rate = 0.94;
+      const matchedVoice = pickBestBrowserVoice(bcp47);
+      if (matchedVoice) {
+        utterance.voice = matchedVoice;
+      } else if (langCode !== 'en') {
+        setVoiceInfoNotice(`Playing via browser speech (${bcp47}). Install the ${getLangLabel(langCode)} voice pack in your device settings for clearer local pronunciation if needed.`);
+      }
+      utterance.onend = () => setPlayingKey(null);
+      utterance.onerror = () => setPlayingKey(null);
+      setPlayingKey(key);
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      setPlayingKey(null);
     }
   };
 
-  const speakBrowserTTS = (text, lang = 'en') => {
-    if (!('speechSynthesis' in window) || !text) return;
+  const handleSpeakAnswer = async (text, langHint = '', key = 'result') => {
+    if (playingKey === key || loadingTtsKey === key) {
+      stopAllAudioPlayback();
+      return;
+    }
+
+    stopAllAudioPlayback();
+    setVoiceInfoNotice('');
+
+    const clean = cleanTextForSpeech(text);
+    if (!clean) return;
+
+    const targetLang = detectScriptLanguage(
+      clean,
+      langHint || (voiceLang !== 'auto' ? voiceLang : (locale || 'en'))
+    );
+
+    setLoadingTtsKey(key);
     try {
-      window.speechSynthesis.cancel();
-      const clean = text.replace(/[*#_`~[\]]/g, '').replace(/\n+/g, '. ').slice(0, 400);
-      const utterance = new SpeechSynthesisUtterance(clean);
-      const langMap = { en: 'en-IN', ta: 'ta-IN', hi: 'hi-IN', te: 'te-IN', ml: 'ml-IN', kn: 'kn-IN' };
-      utterance.lang = langMap[lang] || 'en-IN';
-      utterance.rate = 0.95;
-      window.speechSynthesis.speak(utterance);
-    } catch (e) {}
+      const ttsRes = await api.textToSpeech(clean, targetLang, ttsVoice, token);
+      if (ttsRes && ttsRes.success && ttsRes.audioBase64) {
+        const audioUrl = `data:${ttsRes.mimeType || 'audio/mp3'};base64,${ttsRes.audioBase64}`;
+        const player = new Audio(audioUrl);
+        audioPlayerRef.current = player;
+        setLoadingTtsKey(null);
+        setPlayingKey(key);
+
+        player.onended = () => {
+          setPlayingKey(null);
+          audioPlayerRef.current = null;
+        };
+        player.onerror = () => {
+          audioPlayerRef.current = null;
+          speakWithBrowserTTS(clean, targetLang, key);
+        };
+        player.play().catch(() => {
+          audioPlayerRef.current = null;
+          speakWithBrowserTTS(clean, targetLang, key);
+        });
+        return;
+      }
+    } catch (e) {
+      // Fall through to browser TTS seamlessly
+    }
+
+    setLoadingTtsKey(null);
+    speakWithBrowserTTS(clean, targetLang, key);
+  };
+
+  const buildResultSpeechText = (res) => {
+    if (!res) return '';
+    const parts = [];
+    const main = res.solution || res.answer || res.responseText || '';
+    if (main) parts.push(main);
+    if (Array.isArray(res.steps) && res.steps.length > 0) {
+      parts.push(res.steps.join('. '));
+    }
+    if (res.prevention) {
+      parts.push(res.prevention);
+    }
+    return parts.join('. ');
   };
 
   const crops = ['Tomato', 'Banana', 'Paddy', 'Chilli', 'Coconut', 'Pepper', 'Cardamom', 'General Crop'];
@@ -404,63 +721,143 @@ export default function AskQuery() {
       {/* Main Input Panel */}
       <div className="bg-white rounded-3xl border border-gray-200 shadow-lg p-6 md:p-8 flex flex-col gap-6 relative">
         
-        {/* Crop Selection & Input Modality Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('advisory.targetCrop')}</label>
-              <select
-                value={selectedCrop}
-                onChange={e => setSelectedCrop(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-800 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500/20"
-              >
-                <option value="">{t('advisory.autoDetectCrop')}</option>
-                {crops.map(c => <option key={c} value={c}>{getTranslatedCrop(c)}</option>)}
-              </select>
+        {/* Crop Selection & Voice Language Toolbar */}
+        <div className="flex flex-col gap-3 border-b border-gray-100 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('advisory.targetCrop')}</label>
+                <select
+                  value={selectedCrop}
+                  onChange={e => setSelectedCrop(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-800 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[40px]"
+                >
+                  <option value="">{t('advisory.autoDetectCrop')}</option>
+                  {crops.map(c => <option key={c} value={c}>{getTranslatedCrop(c)}</option>)}
+                </select>
+              </div>
+
+              {conversationHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearChat}
+                  className="px-3 py-2 rounded-xl border border-red-200 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer min-h-[40px]"
+                >
+                  {t('advisory.clearChat')}
+                </button>
+              )}
             </div>
-            
-            {conversationHistory.length > 0 && (
-              <button
-                type="button"
-                onClick={handleClearChat}
-                className="px-3 py-1.5 rounded-xl border border-red-200 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer"
-              >
-                {t('advisory.clearChat')}
-              </button>
-            )}
+
+            <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
+              <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5 text-green-700" /> {t('advisory.voiceInput')}</span>
+              <span>•</span>
+              <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5 text-green-700" /> {t('advisory.photoUpload')}</span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
-            <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5 text-green-700" /> {t('advisory.voiceInput')}</span>
-            <span>•</span>
-            <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5 text-green-700" /> {t('advisory.photoUpload')}</span>
+          {/* Multilingual Voice Input & Audio Playback Controls */}
+          <div className="flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-green-50/60 border border-green-100">
+            <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+              <Mic className="w-4 h-4 text-green-700 shrink-0" />
+              <label htmlFor="voice-lang-select" className="text-[11px] font-bold text-green-900 uppercase tracking-wider shrink-0">
+                Voice Language
+              </label>
+              <select
+                id="voice-lang-select"
+                value={voiceLang}
+                onChange={e => setVoiceLang(e.target.value)}
+                disabled={isRecording || transcribing}
+                className="flex-1 px-2.5 py-1.5 rounded-xl border border-green-200 text-xs font-bold text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[38px]"
+              >
+                {VOICE_LANGUAGES.map(l => (
+                  <option key={l.code} value={l.code}>{l.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2 flex-1 min-w-[170px]">
+              <Volume2 className="w-4 h-4 text-green-700 shrink-0" />
+              <label htmlFor="tts-voice-select" className="text-[11px] font-bold text-green-900 uppercase tracking-wider shrink-0">
+                Speaker Voice
+              </label>
+              <select
+                id="tts-voice-select"
+                value={ttsVoice}
+                onChange={e => setTtsVoice(e.target.value)}
+                className="flex-1 px-2.5 py-1.5 rounded-xl border border-green-200 text-xs font-bold text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[38px]"
+              >
+                {TTS_VOICES.map(v => (
+                  <option key={v.id} value={v.id}>{v.label}</option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
+        {/* Voice Info Notice (e.g., browser voice pack tip) */}
+        {voiceInfoNotice && (
+          <div className="p-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-medium flex items-center gap-2.5">
+            <Volume2 className="w-4 h-4 text-blue-700 shrink-0" />
+            <span className="flex-1">{voiceInfoNotice}</span>
+            <button type="button" onClick={() => setVoiceInfoNotice('')} className="text-blue-500 hover:text-blue-700">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Chat History Messages Container */}
         {conversationHistory.length > 0 && (
-          <div className="flex flex-col gap-4 max-h-[350px] overflow-y-auto p-4 bg-gray-50/50 rounded-2xl border border-gray-100 shadow-inner">
-            {conversationHistory.map((msg, index) => (
-              <div
-                key={index}
-                className={`flex flex-col max-w-[85%] ${
-                  msg.role === 'user' ? 'self-end items-end' : 'self-start items-start'
-                }`}
-              >
-                <span className="text-[10px] font-extrabold text-gray-400 uppercase mb-1 tracking-wider">
-                  {msg.role === 'user' ? t('advisory.you') : t('advisory.aiName')}
-                </span>
+          <div className="flex flex-col gap-4 max-h-[380px] overflow-y-auto p-4 bg-gray-50/50 rounded-2xl border border-gray-100 shadow-inner">
+            {conversationHistory.map((msg, index) => {
+              const msgKey = `history-${index}`;
+              const isMsgPlaying = playingKey === msgKey;
+              const isMsgLoading = loadingTtsKey === msgKey;
+              return (
                 <div
-                  className={`p-3.5 rounded-2xl text-xs md:text-sm leading-relaxed ${
-                    msg.role === 'user'
-                      ? 'bg-green-700 text-white font-semibold rounded-tr-none shadow-sm'
-                      : 'bg-white text-gray-900 border border-gray-200 rounded-tl-none shadow-sm'
+                  key={index}
+                  className={`flex flex-col max-w-[90%] md:max-w-[85%] ${
+                    msg.role === 'user' ? 'self-end items-end' : 'self-start items-start'
                   }`}
                 >
-                  <p className="whitespace-pre-line">{msg.content}</p>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider">
+                      {msg.role === 'user' ? t('advisory.you') : t('advisory.aiName')}
+                    </span>
+                    {msg.role === 'assistant' && msg.content && (
+                      <button
+                        type="button"
+                        onClick={() => handleSpeakAnswer(msg.content, msg.language || '', msgKey)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer min-h-[28px] ${
+                          isMsgPlaying
+                            ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                            : 'bg-green-50 text-green-800 border-green-200 hover:bg-green-100'
+                        }`}
+                        title={isMsgPlaying ? 'Stop reading aloud' : 'Listen to this AI answer'}
+                        aria-label={isMsgPlaying ? 'Stop reading aloud' : 'Listen to this AI answer'}
+                      >
+                        {isMsgLoading ? (
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                        ) : isMsgPlaying ? (
+                          <VolumeX className="w-3 h-3" />
+                        ) : (
+                          <Volume2 className="w-3 h-3" />
+                        )}
+                        <span>{isMsgLoading ? 'Loading...' : isMsgPlaying ? 'Stop' : 'Listen'}</span>
+                      </button>
+                    )}
+                  </div>
+                  <div
+                    className={`p-3.5 rounded-2xl text-xs md:text-sm leading-relaxed ${
+                      msg.role === 'user'
+                        ? 'bg-green-700 text-white font-semibold rounded-tr-none shadow-sm'
+                        : 'bg-white text-gray-900 border border-gray-200 rounded-tl-none shadow-sm'
+                    }`}
+                  >
+                    <p className="whitespace-pre-line">{msg.content}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             <div ref={chatEndRef} />
           </div>
         )}
@@ -486,24 +883,26 @@ export default function AskQuery() {
 
         {/* Live Audio Recording Waveform Indicator */}
         {isRecording && (
-          <div className="p-4 rounded-2xl bg-red-50 border-2 border-red-300 flex items-center justify-between animate-pulse">
+          <div className="p-4 rounded-2xl bg-red-50 border-2 border-red-300 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-4 h-4 rounded-full bg-red-600 animate-ping" />
+              <div className="w-4 h-4 rounded-full bg-red-600 animate-ping shrink-0" />
               <div>
                 <span className="text-xs font-black text-red-900 uppercase tracking-wider block">
-                  {t('advisory.listening')}
+                  {recordingMode === 'browser' ? 'Live Voice Dictation...' : t('advisory.listening')}
                 </span>
                 <span className="text-[11px] text-red-700">
-                  {t('advisory.listeningDesc')}
+                  {recordingMode === 'browser'
+                    ? `Speaking in ${getLangLabel(voiceLang === 'auto' ? (locale || 'en') : voiceLang)} — tap Stop when finished.`
+                    : t('advisory.listeningDesc')}
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="font-mono font-bold text-red-800 text-sm">{recordingSeconds}s</span>
+            <div className="flex items-center gap-3 ml-auto">
+              <span className="font-mono font-bold text-red-800 text-sm">{recordingSeconds}s / {MAX_RECORDING_SECONDS}s</span>
               <button
                 type="button"
                 onClick={stopRecording}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5"
+                className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5 cursor-pointer min-h-[44px]"
               >
                 <MicOff className="w-4 h-4" /> {t('advisory.stopRecording')}
               </button>
@@ -511,15 +910,26 @@ export default function AskQuery() {
           </div>
         )}
 
-        {/* Pipeline Processing Indicator */}
-        {submitting && (
+        {/* Speech-to-Text / AI Processing Indicator */}
+        {(transcribing || submitting) && (
           <div className="p-4 rounded-2xl bg-green-50 border border-green-200 flex items-center gap-3 text-green-900 text-xs font-bold animate-pulse">
             <RefreshCw className="w-5 h-5 animate-spin text-green-700 shrink-0" />
             <span>
-              {pipelineStatus === 'transcribing' && (t('advisory.transcribing') || 'Transcribing speech...')}
-              {pipelineStatus === 'analyzing' && (t('advisory.analyzing') || 'Generating agricultural response from AI...')}
-              {!pipelineStatus && (t('advisory.processing') || 'Processing query...')}
+              {transcribing && 'Converting your speech into text for review...'}
+              {!transcribing && pipelineStatus === 'analyzing' && (t('advisory.analyzing') || 'Generating agricultural response from AI...')}
+              {!transcribing && !pipelineStatus && (t('advisory.processing') || 'Processing query...')}
             </span>
+          </div>
+        )}
+
+        {/* Voice Transcript Review Banner (forces user review & edit before submit) */}
+        {voiceTranscriptNotice && !isRecording && !transcribing && (
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-semibold flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span className="flex-1">{voiceTranscriptNotice}</span>
+            <button type="button" onClick={() => setVoiceTranscriptNotice('')} className="text-emerald-700 hover:text-emerald-900">
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
 
@@ -527,48 +937,66 @@ export default function AskQuery() {
         <form onSubmit={handleTextSubmit} className="flex flex-col gap-4">
           <div className="relative">
             <textarea
+              ref={queryInputRef}
               rows={3}
               value={queryText}
               onChange={e => setQueryText(e.target.value)}
               placeholder={t('advisory.placeholder')}
-              disabled={isRecording || submitting}
-              className="w-full p-4 rounded-2xl border border-gray-200 bg-gray-50/50 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-500/10 text-xs md:text-sm font-medium transition-all resize-none shadow-inner"
+              disabled={isRecording || submitting || transcribing}
+              className={`w-full p-4 rounded-2xl border bg-gray-50/50 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-500/10 text-sm font-medium transition-all resize-none shadow-inner ${
+                voiceTranscriptNotice ? 'border-emerald-400 ring-2 ring-emerald-200/60 bg-white' : 'border-gray-200'
+              }`}
             />
           </div>
 
-          {/* Action Bar */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+          {/* Mobile-Friendly Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               {!isRecording ? (
-                <button
-                  type="button"
-                  onClick={startRecording}
-                  disabled={submitting}
-                  className="px-4 py-2.5 rounded-xl font-bold text-xs bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 shadow-sm flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
-                  title="Record Voice Query"
-                >
-                  <Mic className="w-4 h-4 text-red-600" />
-                  <span>{t('advisory.speakQuery')}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={startRecording}
+                    disabled={submitting || transcribing}
+                    className="px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 shadow-sm flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                    title="Record Voice Query (Whisper AI Speech-to-Text)"
+                  >
+                    <Mic className="w-4 h-4 text-red-600" />
+                    <span>{t('advisory.speakQuery')}</span>
+                  </button>
+
+                  {supportsBrowserSTT && (
+                    <button
+                      type="button"
+                      onClick={startBrowserSpeechRecognition}
+                      disabled={submitting || transcribing}
+                      className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-sm flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                      title="Direct Browser Live Dictation (Free Fallback)"
+                    >
+                      <Mic className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Browser Mic</span>
+                    </button>
+                  )}
+                </>
               ) : (
                 <button
                   type="button"
                   onClick={stopRecording}
-                  className="px-4 py-2.5 rounded-xl font-bold text-xs bg-red-600 text-white shadow-md flex items-center gap-2 animate-bounce cursor-pointer"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-red-600 text-white shadow-md flex items-center gap-2 cursor-pointer"
                 >
                   <MicOff className="w-4 h-4" />
                   <span>{t('advisory.stopRecording')}</span>
                 </button>
               )}
 
-              <label className="px-4 py-2.5 rounded-xl font-bold text-xs bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 shadow-sm flex items-center gap-2 transition-all cursor-pointer">
+              <label className="px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 shadow-sm flex items-center gap-2 transition-all cursor-pointer">
                 <ImageIcon className="w-4 h-4 text-green-700" />
                 <span>{imagePreview ? t('common.edit', 'Change Photo') : t('advisory.uploadPhoto')}</span>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleImageChange}
-                  disabled={submitting}
+                  disabled={submitting || transcribing}
                   className="hidden"
                 />
               </label>
@@ -577,8 +1005,8 @@ export default function AskQuery() {
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={submitting || (!queryText.trim() && !imagePreview) || isRecording}
-              className="px-6 py-2.5 rounded-xl font-extrabold text-xs text-white bg-green-700 hover:bg-green-800 shadow-md transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              disabled={submitting || transcribing || (!queryText.trim() && !imagePreview) || isRecording}
+              className="px-6 py-2.5 min-h-[44px] rounded-xl font-extrabold text-xs text-white bg-green-700 hover:bg-green-800 shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer w-full sm:w-auto"
             >
               {submitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               <span>{submitting ? t('advisory.submitting') : t('advisory.submitQuery')}</span>
@@ -610,14 +1038,41 @@ export default function AskQuery() {
                       Fallback Advisory ({result.diagnostics?.provider || 'Local Knowledge Engine'}) — External AI unavailable
                     </span>
                   ) : (
-                    <span>Powered by {result.diagnostics?.provider || 'OpenAI'} ({result.diagnostics?.model || 'GPT-4o-mini'})</span>
+                    <span>Powered by {result.diagnostics?.provider || 'OpenAI'} ({result.diagnostics?.model || 'gpt-4.1-mini'})</span>
                   )}
                 </p>
               </div>
             </div>
 
-            {/* Badges */}
+            {/* Speaker Button + Badges */}
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleSpeakAnswer(buildResultSpeechText(result), result._detectedLanguage || '', 'result')}
+                className={`px-4 py-2 min-h-[40px] rounded-xl text-xs font-extrabold border shadow-sm flex items-center gap-1.5 transition-all cursor-pointer ${
+                  playingKey === 'result'
+                    ? 'bg-red-600 hover:bg-red-700 text-white border-red-600'
+                    : 'bg-green-700 hover:bg-green-800 text-white border-green-700'
+                }`}
+                title={playingKey === 'result' ? 'Stop audio playback' : 'Listen to this answer'}
+                aria-label={playingKey === 'result' ? 'Stop audio playback' : 'Listen to this answer'}
+              >
+                {loadingTtsKey === 'result' ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : playingKey === 'result' ? (
+                  <VolumeX className="w-4 h-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4" />
+                )}
+                <span>
+                  {loadingTtsKey === 'result'
+                    ? 'Preparing Audio...'
+                    : playingKey === 'result'
+                      ? 'Stop Audio'
+                      : 'Listen to Answer'}
+                </span>
+              </button>
+
               {result.domain && (
                 <span className="px-3 py-1 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 text-xs font-extrabold">
                   {t('advisory.domain')}: {result.domain}

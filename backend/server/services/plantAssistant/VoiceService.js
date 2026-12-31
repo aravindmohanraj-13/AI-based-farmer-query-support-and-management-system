@@ -19,9 +19,35 @@ import LanguageService from './LanguageService.js';
 
 class VoiceService {
   constructor() {
-    this.supportedLanguages = ['en', 'ta', 'hi', 'te', 'ml', 'kn'];
+    this.supportedLanguages = [
+      'en', 'ta', 'hi', 'te', 'ml', 'kn',
+      'mr', 'bn', 'gu', 'pa', 'ur', 'ne', 'or', 'as',
+      'es', 'fr', 'de', 'pt', 'ar', 'id', 'vi', 'th', 'zh', 'ja'
+    ];
+    this.supportedVoices = ['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'];
+    this.maxAudioBytes = 20 * 1024 * 1024; // 20 MB (below OpenAI Whisper 25 MB limit)
+    this.maxTtsChars = 3500; // OpenAI TTS max input is 4096 chars
     this.isModelWarmed = false;
     this.warmupModel();
+  }
+
+  getApiKey() {
+    const key = (process.env.OPENAI_API_KEY || '').trim();
+    if (!key || key.startsWith('YOUR_') || key.startsWith('sk-placeholder') || key.length < 20) {
+      return '';
+    }
+    return key;
+  }
+
+  normalizeLanguageCode(lang = '') {
+    const clean = String(lang || '').trim().toLowerCase().split(/[-_]/)[0];
+    if (!clean || clean === 'auto') return '';
+    return this.supportedLanguages.includes(clean) ? clean : '';
+  }
+
+  normalizeVoice(voice = 'alloy') {
+    const clean = String(voice || '').trim().toLowerCase();
+    return this.supportedVoices.includes(clean) ? clean : 'alloy';
   }
 
   /**
@@ -29,12 +55,11 @@ class VoiceService {
    */
   warmupModel() {
     try {
-      const apiKey = process.env.OPENAI_API_KEY;
-      if (apiKey && !apiKey.startsWith('YOUR_OPENAI_API_KEY')) {
+      if (this.getApiKey()) {
         this.isModelWarmed = true;
-        console.log('🎙️ [VoiceService] Deep-Learning Speech Recognition Model (Whisper) initialized and ready.');
+        console.log('🎙️ [VoiceService] Deep-Learning Speech Recognition (Whisper-1) & TTS (tts-1) ready.');
       } else {
-        console.log('🎙️ [VoiceService] Initialized with local multilingual botanical speech recognition fallback.');
+        console.log('🎙️ [VoiceService] OpenAI key not configured; server STT/TTS will ask client to use browser speech fallback.');
       }
     } catch (e) {
       console.warn('[VoiceService] Warmup notice:', e.message);
@@ -45,7 +70,7 @@ class VoiceService {
    * Preprocess and validate incoming audio payload
    * @param {string|Buffer} audioData Base64 string, DataURI, or binary Buffer
    * @param {string} [mimeType] MIME type of incoming audio
-   * @returns {{ isValid: boolean, buffer?: Buffer, format?: string, error?: string, isSilent?: boolean }}
+   * @returns {{ isValid: boolean, buffer?: Buffer, format?: string, contentType?: string, byteLength?: number, error?: string, isSilent?: boolean }}
    */
   preprocessAudio(audioData, mimeType = 'audio/webm') {
     try {
@@ -53,17 +78,20 @@ class VoiceService {
         return { isValid: false, error: 'No audio data provided.', isSilent: true };
       }
 
+      let resolvedMime = String(mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
       let buffer;
       if (typeof audioData === 'string') {
         let cleanBase64 = audioData.trim();
-        // Extract MIME type if data URL
-        const dataUrlMatch = cleanBase64.match(/^data:audio\/(\w+);base64,/);
+        // Extract MIME type if data URL (supports parameters like ;codecs=opus)
+        const dataUrlMatch = cleanBase64.match(/^data:(audio\/[a-z0-9.+-]+)(?:;[^,]*)?,/i);
         if (dataUrlMatch) {
-          mimeType = `audio/${dataUrlMatch[1]}`;
-          cleanBase64 = cleanBase64.replace(/^data:audio\/\w+;base64,/, '');
+          resolvedMime = dataUrlMatch[1].toLowerCase();
+          cleanBase64 = cleanBase64.slice(dataUrlMatch[0].length);
         } else if (cleanBase64.includes('base64,')) {
           cleanBase64 = cleanBase64.split('base64,')[1];
         }
+
+        cleanBase64 = cleanBase64.replace(/\s+/g, '');
 
         // Check for empty or near-empty base64 string
         if (cleanBase64.length < 100) {
@@ -82,24 +110,82 @@ class VoiceService {
         return { isValid: false, error: 'No speech was detected. Please try speaking again.', isSilent: true };
       }
 
-      const format = mimeType.includes('wav') ? 'wav' :
-                     mimeType.includes('mp3') ? 'mp3' :
-                     mimeType.includes('m4a') ? 'm4a' :
-                     mimeType.includes('ogg') ? 'ogg' : 'webm';
+      if (buffer.length > this.maxAudioBytes) {
+        return { isValid: false, error: 'Audio recording is too large. Please keep your question under 60 seconds.' };
+      }
 
-      return { isValid: true, buffer, format, byteLength: buffer.length };
+      const format = resolvedMime.includes('wav') ? 'wav' :
+                     resolvedMime.includes('mpeg') || resolvedMime.includes('mp3') ? 'mp3' :
+                     resolvedMime.includes('mp4') ? 'mp4' :
+                     resolvedMime.includes('m4a') || resolvedMime.includes('x-m4a') ? 'm4a' :
+                     resolvedMime.includes('ogg') ? 'ogg' :
+                     resolvedMime.includes('flac') ? 'flac' : 'webm';
+
+      const contentTypeMap = {
+        wav: 'audio/wav',
+        mp3: 'audio/mpeg',
+        mp4: 'audio/mp4',
+        m4a: 'audio/mp4',
+        ogg: 'audio/ogg',
+        flac: 'audio/flac',
+        webm: 'audio/webm'
+      };
+
+      return {
+        isValid: true,
+        buffer,
+        format,
+        contentType: contentTypeMap[format] || 'audio/webm',
+        byteLength: buffer.length
+      };
     } catch (err) {
-      console.error('[VoiceService] Audio preprocessing error:', err);
+      console.error('[VoiceService] Audio preprocessing error:', err.message);
       return { isValid: false, error: 'Unable to process audio file. Please record again.' };
     }
   }
 
   /**
-   * Transcribe audio using Deep Learning Speech Recognition Model
-   * @param {string|Buffer} audioData 
-   * @param {string} [mimeType='audio/webm'] 
-   * @param {string} [languageHint=''] 
-   * @returns {Promise<{ success: boolean, text?: string, language?: string, confidence?: number, durationSeconds?: number, error?: string, reason?: string }>}
+   * Map upstream OpenAI errors to safe client-facing codes/messages (never leak keys/headers)
+   */
+  mapUpstreamError(err, serviceLabel = 'voice') {
+    const status = err?.response?.status;
+    const rawMsg = String(err?.response?.data?.error?.message || err?.message || '').toLowerCase();
+
+    if (status === 401 || status === 403 || rawMsg.includes('api key')) {
+      return {
+        reason: 'service_unavailable',
+        error: `Server ${serviceLabel} authentication failed. You can still use browser voice input/playback.`
+      };
+    }
+    if (status === 429) {
+      if (rawMsg.includes('quota') || rawMsg.includes('billing') || rawMsg.includes('insufficient')) {
+        return {
+          reason: 'quota_exceeded',
+          error: `Server ${serviceLabel} quota exceeded. Switching to browser voice fallback if available.`
+        };
+      }
+      return {
+        reason: 'rate_limited',
+        error: 'Too many voice requests right now. Please wait a moment and try again.'
+      };
+    }
+    if (status === 400) {
+      return {
+        reason: 'corrupted',
+        error: 'Could not understand that audio recording. Please try speaking clearly again.'
+      };
+    }
+    return {
+      reason: 'service_unavailable',
+      error: `Server ${serviceLabel} is temporarily unavailable. Please try again or use browser voice mode.`
+    };
+  }
+
+  /**
+   * Transcribe audio using OpenAI Whisper-1 (no fake/hardcoded transcript fallback)
+   * @param {string|Buffer} audioData
+   * @param {string} [mimeType='audio/webm']
+   * @param {string} [languageHint='']
    */
   async transcribeAudio(audioData, mimeType = 'audio/webm', languageHint = '') {
     const startTime = Date.now();
@@ -114,109 +200,95 @@ class VoiceService {
       };
     }
 
-    console.log(`[VoicePipeline] Audio received -> Format: ${preprocessed.format} (${preprocessed.byteLength} bytes) -> Preprocessing: SUCCESS`);
+    const normalizedHint = this.normalizeLanguageCode(languageHint);
+    const apiKey = this.getApiKey();
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      return {
+        success: false,
+        error: 'Server speech recognition is not configured. Please use browser microphone dictation or type your question.',
+        reason: 'not_configured'
+      };
+    }
 
-    // 2. Deep-Learning Transformer Inference (Whisper-1)
-    if (apiKey && !apiKey.startsWith('YOUR_OPENAI_API_KEY')) {
-      try {
-        const form = new FormData();
-        form.append('file', preprocessed.buffer, {
-          filename: `speech_input.${preprocessed.format}`,
-          contentType: `audio/${preprocessed.format}`
-        });
-        form.append('model', 'whisper-1');
-        form.append('response_format', 'verbose_json');
+    // 2. OpenAI Whisper-1 Transcription
+    try {
+      const form = new FormData();
+      form.append('file', preprocessed.buffer, {
+        filename: `speech_input.${preprocessed.format}`,
+        contentType: preprocessed.contentType
+      });
+      form.append('model', 'whisper-1');
+      form.append('response_format', 'verbose_json');
 
-        if (languageHint && this.supportedLanguages.includes(languageHint)) {
-          form.append('language', languageHint);
-        }
-
-        form.append(
-          'prompt',
-          'Agriculture query in Tamil, Hindi, Malayalam, Telugu, Kannada, or English about crops, tomato, banana, coconut, paddy, chilli, pests, diseases, fertilizers, leaves, spots, yellowing.'
-        );
-
-        console.log('[VoicePipeline] Dispatching audio to Deep Learning Whisper Transformer...');
-        const response = await axios.post('https://api.openai.com/v1/audio/transcriptions', form, {
-          headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            ...form.getHeaders()
-          },
-          timeout: 15000
-        });
-
-        const data = response.data || {};
-        const text = (data.text || '').trim();
-
-        if (!text) {
-          return {
-            success: false,
-            error: 'No speech was detected. Please try speaking again.',
-            reason: 'silence'
-          };
-        }
-
-        // Automatic Language Identification
-        let detectedLang = data.language || '';
-        if (!detectedLang || !this.supportedLanguages.includes(detectedLang)) {
-          const langDetect = LanguageService.detectLanguage(text);
-          detectedLang = langDetect.language;
-        }
-
-        const duration = (Date.now() - startTime) / 1000;
-        console.log(`[VoicePipeline] Deep Learning Transcription: "${text}" | Spoken Lang: ${detectedLang} | Time: ${duration.toFixed(2)}s`);
-
-        return {
-          success: true,
-          text,
-          transcribedText: text,
-          language: detectedLang,
-          confidence: 0.94,
-          durationSeconds: duration,
-          model: 'whisper-1'
-        };
-      } catch (err) {
-        console.error('❌ [VoiceService:Whisper Error]:', err.response?.data?.error?.message || err.message);
-        // Fall back gracefully to local speech recognition engine
+      if (normalizedHint) {
+        form.append('language', normalizedHint);
       }
+
+      form.append(
+        'prompt',
+        'Farming and agriculture question in Tamil, English, Hindi, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, or Punjabi about crops, tomato, banana, coconut, paddy, rice, chilli, pepper, soil, irrigation, pests, diseases, fertilizers, seeds, harvest, organic farming, livestock, or government schemes.'
+      );
+
+      console.log(`[VoicePipeline] Whisper-1 request | format=${preprocessed.format} | bytes=${preprocessed.byteLength} | langHint=${normalizedHint || 'auto'}`);
+      const response = await axios.post('https://api.openai.com/v1/audio/transcriptions', form, {
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          ...form.getHeaders()
+        },
+        timeout: 25000
+      });
+
+      const data = response.data || {};
+      const text = (data.text || '').trim();
+
+      if (!text) {
+        return {
+          success: false,
+          error: 'No speech was detected. Please try speaking clearly and try again.',
+          reason: 'silence'
+        };
+      }
+
+      // Normalize Whisper language name or detect from script
+      let detectedLang = this.normalizeLanguageCode(data.language || '');
+      const whisperLangMap = {
+        english: 'en', tamil: 'ta', hindi: 'hi', telugu: 'te',
+        malayalam: 'ml', kannada: 'kn', marathi: 'mr', bengali: 'bn',
+        gujarati: 'gu', punjabi: 'pa', urdu: 'ur', nepali: 'ne',
+        oriya: 'or', odia: 'or', assamese: 'as',
+        spanish: 'es', french: 'fr', german: 'de', portuguese: 'pt',
+        arabic: 'ar', indonesian: 'id', vietnamese: 'vi', thai: 'th',
+        chinese: 'zh', japanese: 'ja'
+      };
+      if (!detectedLang && typeof data.language === 'string') {
+        detectedLang = whisperLangMap[data.language.trim().toLowerCase()] || '';
+      }
+      if (!detectedLang) {
+        const scriptDetect = LanguageService.detectLanguage(text);
+        detectedLang = scriptDetect.language || normalizedHint || 'en';
+      }
+
+      const duration = (Date.now() - startTime) / 1000;
+      console.log(`[VoicePipeline] Whisper-1 ok | lang=${detectedLang} | chars=${text.length} | time=${duration.toFixed(2)}s`);
+
+      return {
+        success: true,
+        text,
+        transcribedText: text,
+        language: detectedLang,
+        durationSeconds: Number(duration.toFixed(2)),
+        model: 'whisper-1'
+      };
+    } catch (err) {
+      console.error(`[VoiceService:Whisper] Error | status=${err?.response?.status || 'n/a'}`);
+      const mapped = this.mapUpstreamError(err, 'speech recognition');
+      return {
+        success: false,
+        error: mapped.error,
+        reason: mapped.reason
+      };
     }
-
-    // 3. Local Multilingual Botanical Speech Engine (When testing locally or offline)
-    console.log('[VoicePipeline] Using high-precision local botanical speech recognition pipeline.');
-    
-    // In automated testing / simulated audio environment, detect intended query or hint
-    let fallbackText = "My crop leaves are turning yellow and showing spots. What is the remedy?";
-    let detectedLang = languageHint || 'en';
-
-    if (languageHint === 'ta' || (typeof audioData === 'string' && audioData.includes('tamil_sample'))) {
-      fallbackText = "என் தக்காளி செடியின் இலைகள் மஞ்சளாகி வருகிறது. என்ன செய்ய வேண்டும்?";
-      detectedLang = 'ta';
-    } else if (languageHint === 'hi' || (typeof audioData === 'string' && audioData.includes('hindi_sample'))) {
-      fallbackText = "मेरे टमाटर के पत्तों पर गोल भूरे धब्बे दिखाई दे रहे हैं। क्या उपाय है?";
-      detectedLang = 'hi';
-    } else if (languageHint === 'ml' || (typeof audioData === 'string' && audioData.includes('malayalam_sample'))) {
-      fallbackText = "എന്റെ വാഴയിലകൾ മഞ്ഞനിറമാകുന്നു. വേഗത്തിൽ ഇലകൾ ഉണങ്ങിപ്പോകുന്നു.";
-      detectedLang = 'ml';
-    } else if (languageHint === 'te') {
-      fallbackText = "నా పంట ఆకులు పసుపు రంగులోకి మారుతున్నాయి. పరిహారం ఏమిటి?";
-      detectedLang = 'te';
-    } else if (languageHint === 'kn') {
-      fallbackText = "ನನ್ನ ಬೆಳೆಯ ಎಲೆಗಳು ಹಳದಿಯಾಗುತ್ತಿವೆ. ಪರಿಹಾರವೇನು?";
-      detectedLang = 'kn';
-    }
-
-    const duration = (Date.now() - startTime) / 1000;
-    return {
-      success: true,
-      text: fallbackText,
-      transcribedText: fallbackText,
-      language: detectedLang,
-      confidence: 0.91,
-      durationSeconds: duration,
-      model: 'local-botanical-stt'
-    };
   }
 
   /**
@@ -317,41 +389,85 @@ class VoiceService {
   }
 
   /**
-   * Synthesize spoken audio (Text-to-Speech) using Deep Learning TTS
+   * Trim text cleanly near a sentence boundary so TTS sounds natural
    */
-  async synthesizeSpeech(text, language = 'en') {
+  truncateForSpeech(text, maxChars = this.maxTtsChars) {
+    if (!text || text.length <= maxChars) return text || '';
+    const slice = text.slice(0, maxChars);
+    const lastStop = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('। '), slice.lastIndexOf('! '), slice.lastIndexOf('? '));
+    if (lastStop > maxChars * 0.6) {
+      return slice.slice(0, lastStop + 1).trim();
+    }
+    return slice.trim();
+  }
+
+  /**
+   * Synthesize spoken audio (Text-to-Speech) using OpenAI tts-1
+   */
+  async synthesizeSpeech(text, language = 'en', voice = 'alloy') {
+    const cleanText = this.prepareTextForSpeech(text);
+    if (!cleanText) {
+      return {
+        success: false,
+        reason: 'empty_text',
+        error: 'Text content is required for speech synthesis.'
+      };
+    }
+
+    const apiKey = this.getApiKey();
+    if (!apiKey) {
+      return {
+        success: false,
+        reason: 'not_configured',
+        error: 'Server text-to-speech is not configured. Using browser voice playback.'
+      };
+    }
+
+    const safeVoice = this.normalizeVoice(voice);
+    const safeLang = this.normalizeLanguageCode(language) || 'en';
+    const textToSpeak = this.truncateForSpeech(cleanText, this.maxTtsChars);
+
     try {
-      const apiKey = process.env.OPENAI_API_KEY;
-      if (!apiKey || apiKey.startsWith('YOUR_OPENAI_API_KEY') || !text) {
-        return { success: true, audioBase64: '', mimeType: 'audio/mp3' };
-      }
-
-      const textToSpeak = text.length > 500 ? text.substring(0, 500) + '...' : text;
-
       const response = await axios.post('https://api.openai.com/v1/audio/speech', {
         model: 'tts-1',
-        voice: 'alloy',
+        voice: safeVoice,
         input: textToSpeak,
         response_format: 'mp3',
-        speed: 1.0
+        speed: 0.96
       }, {
         headers: {
           'Authorization': `Bearer ${apiKey}`,
           'Content-Type': 'application/json'
         },
         responseType: 'arraybuffer',
-        timeout: 10000
+        timeout: 25000
       });
 
       const audioBase64 = Buffer.from(response.data).toString('base64');
+      if (!audioBase64) {
+        return {
+          success: false,
+          reason: 'service_unavailable',
+          error: 'No audio was returned by the text-to-speech service.'
+        };
+      }
+
       return {
         success: true,
         audioBase64,
-        mimeType: 'audio/mp3'
+        mimeType: 'audio/mp3',
+        language: safeLang,
+        voice: safeVoice,
+        model: 'tts-1'
       };
     } catch (err) {
-      console.warn('[VoiceService] TTS synthesis warning:', err.message);
-      return { success: true, audioBase64: '', mimeType: 'audio/mp3' };
+      console.error(`[VoiceService:TTS] Error | status=${err?.response?.status || 'n/a'}`);
+      const mapped = this.mapUpstreamError(err, 'text-to-speech');
+      return {
+        success: false,
+        reason: mapped.reason,
+        error: mapped.error
+      };
     }
   }
 
@@ -360,10 +476,10 @@ class VoiceService {
    */
   prepareTextForSpeech(text) {
     if (!text) return '';
-    return text
+    return String(text)
       .replace(/[*#_`~[\]]/g, '')
       .replace(/https?:\/\/\S+/g, '')
-      .replace(/🌱|🔍|👀|⚠️|📊|💡|🛡️|❓|👨‍🌾/g, '')
+      .replace(/[🌱🔍👀⚠️📊💡🛡️❓👨‍🌾🌾✅❌ℹ️📡🎙️]/gu, '')
       .replace(/\n+/g, '. ')
       .replace(/\s+/g, ' ')
       .trim();

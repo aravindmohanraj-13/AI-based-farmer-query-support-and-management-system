@@ -36,20 +36,29 @@ export const handleMultimodalChat = async (req, res) => {
  */
 export const handleSpeechToText = async (req, res) => {
   try {
-    const { audio, voice, audioMimeType = 'audio/webm', language = '' } = req.body;
+    const { audio, voice, audioMimeType = 'audio/webm', language = '' } = req.body || {};
     const rawAudio = audio || voice;
 
     if (!rawAudio) {
       return res.status(400).json({
         success: false,
-        error: 'Audio recording payload is required.'
+        error: 'Audio recording payload is required.',
+        reason: 'missing_audio'
       });
     }
 
     const result = await VoiceService.transcribeAudio(rawAudio, audioMimeType, language);
 
     if (!result.success) {
-      return res.status(400).json({
+      const status =
+        result.reason === 'not_configured' ||
+        result.reason === 'service_unavailable' ||
+        result.reason === 'quota_exceeded'
+          ? 503
+          : result.reason === 'rate_limited'
+            ? 429
+            : 400;
+      return res.status(status).json({
         success: false,
         error: result.error || 'Speech recognition failed.',
         reason: result.reason || 'unrecognized'
@@ -61,8 +70,8 @@ export const handleSpeechToText = async (req, res) => {
     console.error('❌ [handleSpeechToText] Error:', error.message);
     return res.status(500).json({
       success: false,
-      error: error.code || 'STT_SERVICE_ERROR',
-      message: error.message
+      error: 'Speech recognition service error. Please try again.',
+      reason: 'service_unavailable'
     });
   }
 };
@@ -130,15 +139,30 @@ export const handleDetectLanguage = (req, res) => {
  */
 export const handleTextToSpeech = async (req, res) => {
   try {
-    const { text = '', language = 'en' } = req.body;
-    if (!text) {
-      return res.status(400).json({ success: false, error: 'Text content is required.' });
+    const { text = '', language = 'en', voice = 'alloy' } = req.body || {};
+    const trimmed = String(text || '').trim();
+    if (!trimmed) {
+      return res.status(400).json({
+        success: false,
+        reason: 'empty_text',
+        error: 'Text content is required.'
+      });
     }
 
-    const result = await VoiceService.synthesizeSpeech(text, language);
+    const result = await VoiceService.synthesizeSpeech(trimmed, language, voice);
+    if (!result.success) {
+      const status = result.reason === 'rate_limited' ? 429 : (result.reason === 'empty_text' ? 400 : 503);
+      return res.status(status).json(result);
+    }
+
     return res.status(200).json(result);
   } catch (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    console.error('❌ [handleTextToSpeech] Error:', error.message);
+    return res.status(500).json({
+      success: false,
+      reason: 'service_unavailable',
+      error: 'Text-to-speech service error. Using browser playback if available.'
+    });
   }
 };
 
@@ -147,15 +171,18 @@ export const handleTextToSpeech = async (req, res) => {
  * GET /api/health
  */
 export const handleHealthCheck = (req, res) => {
+  const voiceConfigured = Boolean(VoiceService.getApiKey());
   return res.status(200).json({
     status: 'online',
     service: 'AgriSaarthi Multimodal AI Engine',
     capabilities: {
-      speechToText: true,
-      deepLearningModel: 'Whisper-1',
+      speechToText: voiceConfigured,
+      deepLearningModel: 'whisper-1',
+      ttsModel: 'tts-1',
       computerVision: true,
-      supportedLanguages: ['en', 'ta', 'hi', 'te', 'ml', 'kn'],
-      textToSpeech: true
+      supportedLanguages: VoiceService.supportedLanguages,
+      supportedVoices: VoiceService.supportedVoices,
+      textToSpeech: voiceConfigured
     },
     timestamp: new Date().toISOString()
   });
