@@ -685,19 +685,19 @@ export default function AskQuery() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-8 flex flex-col gap-8 font-sans">
+    <div className="max-w-4xl mx-auto p-1 sm:p-4 md:p-8 flex flex-col gap-5 sm:gap-8 font-sans w-full min-w-0">
       
       {/* Header */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-green-100 border border-green-200 flex items-center justify-center text-green-800 shadow-sm">
-            <Sparkles className="w-6 h-6 animate-pulse" />
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-green-100 border border-green-200 flex items-center justify-center text-green-800 shadow-sm">
+            <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 animate-pulse" />
           </div>
-          <div>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight leading-tight">
               {t('advisory.title')}
             </h1>
-            <p className="text-xs md:text-sm text-gray-500 font-medium">
+            <p className="text-xs md:text-sm text-gray-500 font-medium mt-0.5 leading-snug">
               {t('advisory.subtitle')}
             </p>
           </div>
@@ -719,7 +719,7 @@ export default function AskQuery() {
       )}
 
       {/* Main Input Panel */}
-      <div className="bg-white rounded-3xl border border-gray-200 shadow-lg p-6 md:p-8 flex flex-col gap-6 relative">
+      <div className="bg-white rounded-2xl sm:rounded-3xl border border-gray-200 shadow-lg p-4 sm:p-6 md:p-8 flex flex-col gap-4 sm:gap-6 relative w-full min-w-0">
         
         {/* Crop Selection & Voice Language Toolbar */}
         <div className="flex flex-col gap-3 border-b border-gray-100 pb-4">
@@ -949,20 +949,20 @@ export default function AskQuery() {
             />
           </div>
 
-          {/* Mobile-Friendly Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Mobile-Friendly Action Bar (never clips or squeezes buttons) */}
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
               {!isRecording ? (
                 <>
                   <button
                     type="button"
                     onClick={startRecording}
                     disabled={submitting || transcribing}
-                    className="px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 shadow-sm flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                    className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                     title="Record Voice Query (Whisper AI Speech-to-Text)"
                   >
-                    <Mic className="w-4 h-4 text-red-600" />
-                    <span>{t('advisory.speakQuery')}</span>
+                    <Mic className="w-4 h-4 text-red-600 shrink-0" />
+                    <span className="truncate">{t('advisory.speakQuery')}</span>
                   </button>
 
                   {supportsBrowserSTT && (
@@ -970,11 +970,11 @@ export default function AskQuery() {
                       type="button"
                       onClick={startBrowserSpeechRecognition}
                       disabled={submitting || transcribing}
-                      className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-sm flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                      className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       title="Direct Browser Live Dictation (Free Fallback)"
                     >
-                      <Mic className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Browser Mic</span>
+                      <Mic className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                      <span className="truncate">Browser Mic</span>
                     </button>
                   )}
                 </>
@@ -982,16 +982,16 @@ export default function AskQuery() {
                 <button
                   type="button"
                   onClick={stopRecording}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-red-600 text-white shadow-md flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-red-600 text-white shadow-md flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap col-span-full sm:col-span-1"
                 >
-                  <MicOff className="w-4 h-4" />
+                  <MicOff className="w-4 h-4 shrink-0" />
                   <span>{t('advisory.stopRecording')}</span>
                 </button>
               )}
 
-              <label className="px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 shadow-sm flex items-center gap-2 transition-all cursor-pointer">
-                <ImageIcon className="w-4 h-4 text-green-700" />
-                <span>{imagePreview ? t('common.edit', 'Change Photo') : t('advisory.uploadPhoto')}</span>
+              <label className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap min-[360px]:col-span-2 sm:col-span-1">
+                <ImageIcon className="w-4 h-4 text-green-700 shrink-0" />
+                <span className="truncate">{imagePreview ? t('common.edit', 'Change Photo') : t('advisory.uploadPhoto')}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -1002,13 +1002,13 @@ export default function AskQuery() {
               </label>
             </div>
 
-            {/* Submit Button */}
+            {/* Submit Button — full width below on mobile, right-aligned on desktop */}
             <button
               type="submit"
               disabled={submitting || transcribing || (!queryText.trim() && !imagePreview) || isRecording}
-              className="px-6 py-2.5 min-h-[44px] rounded-xl font-extrabold text-xs text-white bg-green-700 hover:bg-green-800 shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer w-full sm:w-auto"
+              className="px-6 py-3 sm:py-2.5 min-h-[46px] sm:min-h-[44px] rounded-xl font-extrabold text-sm sm:text-xs text-white bg-green-700 hover:bg-green-800 shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer w-full sm:w-auto sm:ml-auto whitespace-nowrap shrink-0"
             >
-              {submitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              {submitting ? <RefreshCw className="w-4 h-4 animate-spin shrink-0" /> : <Send className="w-4 h-4 shrink-0" />}
               <span>{submitting ? t('advisory.submitting') : t('advisory.submitQuery')}</span>
             </button>
           </div>
