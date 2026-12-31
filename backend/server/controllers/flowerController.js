@@ -224,10 +224,10 @@ export const recommendFlowers = async (req, res) => {
 export const compareFlowerVarieties = async (req, res) => {
   try {
     const { varietyIds } = req.body || {};
-    if (!Array.isArray(varietyIds) || varietyIds.length < 2 || varietyIds.length > 4) {
+    if (!Array.isArray(varietyIds) || varietyIds.length < 2 || varietyIds.length > 4 || !varietyIds.every(id => typeof id === 'string' && id.trim().length > 0)) {
       return res.status(400).json({
         success: false,
-        message: 'Please select between 2 and 4 flower varieties to compare.'
+        message: 'Please select between 2 and 4 valid flower variety IDs to compare.'
       });
     }
     const dataset = await loadDataset();
