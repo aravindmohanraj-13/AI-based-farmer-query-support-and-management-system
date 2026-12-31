@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { getUserDb } from '../models/User.js';
 import { getExpertDb } from '../models/Expert.js';
@@ -569,24 +570,46 @@ export const telegramWebhook = async (req, res) => {
 // SECURE PASSWORD RECOVERY CONTROLLER
 // ==========================================
 
+const generatePasswordResetToken = (userId, verificationId) => {
+  if (!JWT_SECRET) {
+    throw new Error('Server JWT secret is not configured.');
+  }
+  return jwt.sign(
+    {
+      typ: 'password_reset',
+      uid: String(userId),
+      vid: String(verificationId),
+      jti: crypto.randomBytes(16).toString('hex')
+    },
+    JWT_SECRET,
+    { expiresIn: '10m' }
+  );
+};
+
 export const forgotPasswordVerify = async (req, res) => {
   try {
-    const { identifier } = req.body;
+    const { identifier } = req.body || {};
     if (!identifier || typeof identifier !== 'string' || !identifier.trim()) {
       return res.status(400).json({ success: false, message: 'Email address or Mobile Number is required.' });
     }
 
     const rawInput = identifier.trim();
     const isEmail = rawInput.includes('@');
-    const UserDb = getUserDb();
 
+    if (isEmail && !OtpService.normalizeEmail(rawInput)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+    }
+    if (!isEmail && !OtpService.normalizePhone(rawInput)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid 10-digit mobile number.' });
+    }
+
+    const UserDb = getUserDb();
     let user = null;
 
     if (isEmail) {
       const normalizedEmail = OtpService.normalizeEmail(rawInput);
-      user = await UserDb.findOne({ email: normalizedEmail || rawInput });
+      user = await UserDb.findOne({ email: normalizedEmail });
     } else {
-      // Flexible lookup for mobile numbers
       const normalizedPhone = OtpService.normalizePhone(rawInput);
       const digitsOnly = rawInput.replace(/\D/g, '');
       const last10 = digitsOnly.slice(-10);
@@ -606,14 +629,17 @@ export const forgotPasswordVerify = async (req, res) => {
       }
     }
 
+    // Prevent account enumeration: return a generic 200 response when no account matches
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'No account found with the provided Email or Mobile Number.'
+      return res.status(200).json({
+        success: true,
+        contactType: isEmail ? 'email' : 'mobile phone',
+        targetMasked: isEmail ? 'your registered email address' : 'your registered mobile number',
+        message: 'If an account matches that contact, a 6-digit verification code has been sent.'
       });
     }
 
-    // Dispatch verification OTP
+    // Dispatch verification OTP via Email OTP or Fast2SMS SMS OTP
     const result = await OtpService.createAndSendOtp({
       email: isEmail ? user.email : null,
       phone: !isEmail ? (user.phone || rawInput) : null,
@@ -621,18 +647,24 @@ export const forgotPasswordVerify = async (req, res) => {
       userId: user.id || user._id
     });
 
-    res.status(200).json({
+    const responsePayload = {
       success: true,
       verificationId: result.verificationId,
       contactType: isEmail ? 'email' : 'mobile phone',
       targetMasked: isEmail ? result.targetEmailMasked : result.targetPhoneMasked,
       expiresAt: result.expiresAt,
-      devSimulatedOtp: result.devSimulatedOtp,
-      message: `A 6-digit verification code has been sent to your registered ${isEmail ? 'email address' : 'mobile number'}.`
-    });
+      message: 'If an account matches that contact, a 6-digit verification code has been sent.'
+    };
+
+    // Never expose simulated OTPs in production
+    if (process.env.NODE_ENV !== 'production' && result.devSimulatedOtp) {
+      responsePayload.devSimulatedOtp = result.devSimulatedOtp;
+    }
+
+    return res.status(200).json(responsePayload);
   } catch (error) {
     console.error('❌ [ForgotPassword] Verification error:', error.message);
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
       message: error.message || 'Unable to send verification OTP right now. Please try again later.'
     });
@@ -641,9 +673,9 @@ export const forgotPasswordVerify = async (req, res) => {
 
 export const forgotPasswordVerifyOtp = async (req, res) => {
   try {
-    const { verificationId, identifier, otp } = req.body;
-    if (!otp) {
-      return res.status(400).json({ success: false, message: '6-digit OTP code is required.' });
+    const { verificationId, identifier, otp } = req.body || {};
+    if (!verificationId || !otp) {
+      return res.status(400).json({ success: false, message: 'Verification session and 6-digit OTP code are required.' });
     }
 
     const result = await OtpService.verifyOtp({
@@ -659,23 +691,38 @@ export const forgotPasswordVerifyOtp = async (req, res) => {
 
     const OtpDb = getOtpVerificationDb();
     const verif = await OtpDb.findById(result.verificationId);
+    if (
+      !verif ||
+      verif.status !== 'VERIFIED' ||
+      verif.purpose !== 'PASSWORD_RESET' ||
+      !verif.user_id
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'OTP verification session is invalid or expired. Please request a new OTP.'
+      });
+    }
 
-    res.status(200).json({
+    // Issue a cryptographically signed, short-lived reset token bound to user_id & verificationId (never raw user_id)
+    const resetToken = generatePasswordResetToken(verif.user_id, verif.id);
+
+    return res.status(200).json({
       success: true,
-      verificationId: result.verificationId,
-      resetToken: verif ? (verif.user_id || verif.id) : (result.userId || result.verificationId),
+      verificationId: verif.id,
+      resetToken,
       message: 'OTP verified successfully. You may now reset your password.'
     });
   } catch (error) {
     console.error('❌ [ForgotPassword] Verify OTP error:', error.message);
-    res.status(500).json({ success: false, message: 'Unable to verify OTP right now. Please try again.' });
+    return res.status(500).json({ success: false, message: 'Unable to verify OTP right now. Please try again.' });
   }
 };
 
 export const forgotPasswordReset = async (req, res) => {
   try {
-    const { resetToken, verificationId, identifier, newPassword } = req.body;
-    if (!newPassword) {
+    const { resetToken, verificationId, newPassword } = req.body || {};
+
+    if (!newPassword || typeof newPassword !== 'string') {
       return res.status(400).json({ success: false, message: 'New password is required.' });
     }
 
@@ -683,49 +730,74 @@ export const forgotPasswordReset = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
     }
 
-    const UserDb = getUserDb();
+    // Strictly require signed reset token AND verification session ID (no raw user_id, no identifier fallback)
+    if (!resetToken || typeof resetToken !== 'string' || !verificationId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Verified OTP reset session is required. Please verify your OTP first.'
+      });
+    }
+
+    let payload;
+    try {
+      payload = jwt.verify(resetToken, JWT_SECRET);
+    } catch {
+      return res.status(401).json({
+        success: false,
+        message: 'Password reset token is invalid or expired. Please request a new OTP.'
+      });
+    }
+
+    if (
+      !payload ||
+      payload.typ !== 'password_reset' ||
+      !payload.uid ||
+      !payload.vid ||
+      String(payload.vid) !== String(verificationId)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'Password reset token does not match this verification session.'
+      });
+    }
+
     const OtpDb = getOtpVerificationDb();
-    let targetUserId = resetToken;
+    const verif = await OtpDb.findById(verificationId);
 
-    if (verificationId) {
-      const verif = await OtpDb.findById(verificationId);
-      if (verif && verif.status === 'VERIFIED') {
-        targetUserId = verif.user_id || targetUserId;
-        // Invalidate OTP session after successful password reset
-        await OtpDb.findByIdAndUpdate(verificationId, { status: 'EXPIRED' });
-      }
+    if (
+      !verif ||
+      verif.status !== 'VERIFIED' ||
+      verif.purpose !== 'PASSWORD_RESET' ||
+      String(verif.user_id) !== String(payload.uid)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'Verification session is missing, already used, or expired. Please request a new OTP.'
+      });
     }
 
-    let user = null;
-    if (targetUserId) {
-      user = await UserDb.findById(targetUserId);
-    }
-
-    // Fallback if resetToken was identifier
-    if (!user && identifier) {
-      const normalizedEmail = OtpService.normalizeEmail(identifier);
-      const normalizedPhone = OtpService.normalizePhone(identifier);
-      user = await UserDb.findOne({ email: normalizedEmail || identifier }) || await UserDb.findOne({ phone: normalizedPhone || identifier });
-    }
-
+    const UserDb = getUserDb();
+    const user = await UserDb.findById(payload.uid);
     if (!user) {
-      return res.status(404).json({ success: false, message: 'User session not found or expired. Please start over.' });
+      return res.status(404).json({ success: false, message: 'User account not found.' });
     }
+
+    // Consume OTP session BEFORE/WITH password update so reset token can never be replayed
+    await OtpDb.findByIdAndUpdate(verificationId, { status: 'EXPIRED' });
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
-
     await UserDb.findByIdAndUpdate(user.id || user._id, { password: hashedPassword });
 
-    console.log(`🔐 [ForgotPassword] Password successfully reset for user: ${user.username || user.email || user.phone}`);
+    console.log(`🔐 [ForgotPassword] Password successfully reset for user: ${user.username || user.id}`);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Password has been reset successfully. Please log in with your new password.'
     });
   } catch (error) {
     console.error('❌ [ForgotPassword] Reset password error:', error.message);
-    res.status(500).json({ success: false, message: 'Unable to reset password right now. Please try again.' });
+    return res.status(500).json({ success: false, message: 'Unable to reset password right now. Please try again.' });
   }
 };
 

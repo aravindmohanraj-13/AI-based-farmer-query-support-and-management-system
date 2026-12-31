@@ -91,6 +91,13 @@ const apiRateLimiter = createRateLimiter({
 app.use('/api/auth/login', authRateLimiter);
 app.use('/api/auth/register', authRateLimiter);
 app.use('/api/auth/send-otp', authRateLimiter);
+app.use('/api/auth/send-email-otp', authRateLimiter);
+app.use('/api/auth/send-phone-otp', authRateLimiter);
+app.use('/api/auth/verify-otp', authRateLimiter);
+app.use('/api/auth/resend-otp', authRateLimiter);
+app.use('/api/auth/forgot-password/verify', authRateLimiter);
+app.use('/api/auth/forgot-password/verify-otp', authRateLimiter);
+app.use('/api/auth/forgot-password/reset', authRateLimiter);
 app.use('/api/', apiRateLimiter);
 
 app.get(['/health', '/api/health'], (req, res) => {
