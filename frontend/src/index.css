@@ -42,11 +42,18 @@ input::-ms-clear {
   --table-row-hover: #E8F5E9;
   --tooltip-bg: #FFFFFF;
 
-  font-family: 'Poppins', 'Inter', sans-serif;
+  font-family: 'Poppins', 'Inter', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Devanagari', 'Noto Sans Kannada', 'Noto Sans Malayalam', sans-serif;
   line-height: 1.6;
   font-weight: 400;
   color-scheme: light;
 }
+
+/* Script-specific typography for crisp Indic rendering */
+html[lang="ta"] body { font-family: 'Noto Sans Tamil', 'Inter', sans-serif; line-height: 1.65; }
+html[lang="te"] body { font-family: 'Noto Sans Telugu', 'Inter', sans-serif; line-height: 1.65; }
+html[lang="hi"] body { font-family: 'Noto Sans Devanagari', 'Inter', sans-serif; line-height: 1.65; }
+html[lang="kn"] body { font-family: 'Noto Sans Kannada', 'Inter', sans-serif; line-height: 1.65; }
+html[lang="ml"] body { font-family: 'Noto Sans Malayalam', 'Inter', sans-serif; line-height: 1.68; }
 
 body {
   margin: 0;

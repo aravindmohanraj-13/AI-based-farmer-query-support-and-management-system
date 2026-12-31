@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { WifiOff, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
 
 export default function NetworkStatusBanner() {
   const { token } = useAuth();
+  const { t } = useI18n();
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  const [syncMessage, setSyncMessage] = useState('');
+  const [syncState, setSyncState] = useState(null); // { type: 'syncing' | 'synced', count: number }
 
   useEffect(() => {
     const handleOffline = () => {
       setIsOnline(false);
-      setSyncMessage('');
+      setSyncState(null);
     };
 
     const handleOnline = async () => {
@@ -19,17 +21,17 @@ export default function NetworkStatusBanner() {
       try {
         const queued = JSON.parse(localStorage.getItem('agri_queries') || '[]').filter(q => q.synced === false);
         if (queued.length > 0 && token) {
-          setSyncMessage(`Syncing ${queued.length} queued offline ${queued.length === 1 ? 'query' : 'queries'}...`);
+          setSyncState({ type: 'syncing', count: queued.length });
           const res = await api.syncOfflineQueries(token);
           if (res?.success && res.count > 0) {
-            setSyncMessage(`Synced ${res.count} offline ${res.count === 1 ? 'query' : 'queries'} to server.`);
-            setTimeout(() => setSyncMessage(''), 5000);
+            setSyncState({ type: 'synced', count: res.count });
+            setTimeout(() => setSyncState(null), 5000);
           } else {
-            setSyncMessage('');
+            setSyncState(null);
           }
         }
       } catch {
-        setSyncMessage('');
+        setSyncState(null);
       }
     };
 
@@ -41,7 +43,7 @@ export default function NetworkStatusBanner() {
     };
   }, [token]);
 
-  if (isOnline && !syncMessage) return null;
+  if (isOnline && !syncState) return null;
 
   return (
     <div
@@ -56,16 +58,20 @@ export default function NetworkStatusBanner() {
       {!isOnline ? (
         <>
           <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
-          <span>Offline mode: viewing cached pages. New queries are queued safely.</span>
+          <span>{t('network.offlineBanner')}</span>
         </>
       ) : (
         <>
-          {syncMessage.includes('Syncing') ? (
+          {syncState.type === 'syncing' ? (
             <RefreshCw className="w-4 h-4 animate-spin text-emerald-700 shrink-0" />
           ) : (
             <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
           )}
-          <span>{syncMessage}</span>
+          <span>
+            {syncState.type === 'syncing'
+              ? t('network.syncingQueries', { count: syncState.count })
+              : t('network.syncedQueries', { count: syncState.count })}
+          </span>
         </>
       )}
     </div>
