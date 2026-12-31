@@ -823,7 +823,7 @@ export default function BuyerDashboard() {
             </div>
 
             {/* Financial & Quantity Overview */}
-            <div className="grid grid-cols-3 gap-3 bg-[#F8FFF5] p-4 rounded-2xl border border-emerald-100 text-center">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#F8FFF5] p-4 rounded-2xl border border-emerald-100 text-center">
               <div>
                 <div className="text-[10px] font-bold uppercase text-[#5F6F52]">Quantity</div>
                 <div className="text-lg font-black text-[#1B4332] mt-0.5">

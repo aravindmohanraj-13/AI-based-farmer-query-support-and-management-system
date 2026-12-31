@@ -478,8 +478,8 @@ export default function FarmRecords() {
 
           {/* Comparison Matrix Table */}
           {compareRecord1 && compareRecord2 ? (
-            <div className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden animate-in zoom-in-95 duration-200">
-              <table className="w-full text-xs text-left border-collapse">
+            <div className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-x-auto animate-in zoom-in-95 duration-200">
+              <table className="w-full min-w-[540px] text-xs text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-gray-200">
                     <th className="p-4 font-extrabold text-slate-500 w-1/3">Parameters</th>

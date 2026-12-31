@@ -154,18 +154,58 @@ export const AuthProvider = ({ children }) => {
     return () => clearInterval(interval);
   }, [user, token]);
 
-  const logout = () => {
-    const currentToken = token || localStorage.getItem('agri_jwt_token');
-    if (currentToken) {
-      fetch(`${API_BASE_URL}/auth/logout`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${currentToken}` }
-      }).catch(() => {});
+  // Keys that hold session-specific or user-cached data.
+  // Language preferences (preferredLanguage, agri_locale, agri_locale_source) and DB records are preserved.
+  const clearSessionData = () => {
+    const keysToRemove = [
+      'agri_jwt_token',
+      'agri_token',
+      'agri_active_user',
+      'agri_chat_selected_user',
+      'agri_reminders',
+      'agri_queries'
+    ];
+    try {
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+      sessionStorage.clear();
+    } catch (e) {
+      console.warn('Session storage cleanup warning:', e);
     }
-    localStorage.removeItem('agri_jwt_token');
-    localStorage.removeItem('agri_active_user');
+  };
+
+  const logout = async () => {
+    const currentToken = token || localStorage.getItem('agri_jwt_token') || localStorage.getItem('agri_token');
+    let serverRevoked = false;
+    let error = null;
+
+    if (currentToken) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/logout`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${currentToken}` }
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          serverRevoked = data.success !== false;
+        } else if (res.status === 401) {
+          // Token already invalid/expired on server
+          serverRevoked = true;
+        } else {
+          error = 'Could not confirm server logout, but your local session has been cleared.';
+        }
+      } catch (err) {
+        error = 'Server could not be reached during logout. Your local session has been cleared.';
+      }
+    } else {
+      serverRevoked = true;
+    }
+
+    clearSessionData();
     setUser(null);
     setToken('');
+    window.dispatchEvent(new CustomEvent('agri-auth-logout'));
+
+    return { success: true, serverRevoked, error };
   };
 
   const updateUser = (updatedUser) => {

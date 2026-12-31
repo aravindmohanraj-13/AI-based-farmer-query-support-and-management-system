@@ -242,5 +242,14 @@
     "notificationsTab": "Arivippugal",
     "securityTab": "Paadhukaappu",
     "saveFailed": "Profile maatrangalai save seiya mudiyavillai."
+  },
+  "logout": {
+    "confirmTitle": "Logout Urudhi Seiyungal",
+    "confirmMessage": "Neengal nichayamaaga logout seiya virumbugireergalaa?",
+    "dataSafeNote": "Ungal account, aalosanai varalaaru matrum pannai pathivugal paadhukaappaaga irukkum.",
+    "cancelBtn": "Rathu Sei",
+    "logoutBtn": "Veliyeru",
+    "loggingOut": "Logout aagudhu...",
+    "errorFallback": "Server logout urudhi seiya mudiyavillai, aanaal ungal local session neekkappattadhu."
   }
 }
