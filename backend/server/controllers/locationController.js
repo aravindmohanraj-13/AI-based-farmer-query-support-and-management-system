@@ -75,7 +75,7 @@ export const getTaluks = async (req, res) => {
       success: true,
       count: rows.length,
       data: rows,
-      ...(rows.length === 0 ? { note: 'No taluks/mandals imported yet for this district. Load official LGD CSV via admin import.' } : {})
+      ...(rows.length === 0 ? { note: 'No official taluks/mandals are loaded for this district yet (for newly bifurcated AP districts, upload the latest LGD CSV via admin import). Location selection is optional.' } : {})
     });
   } catch (error) {
     console.error('getTaluks error:', error.message);
@@ -83,11 +83,17 @@ export const getTaluks = async (req, res) => {
   }
 };
 
+const sanitizeLimit = (raw, fallback = 100, max = 500) => {
+  const parsed = parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.min(Math.floor(parsed), max);
+};
+
 export const getVillages = async (req, res) => {
   try {
     const talukId = (req.query.talukId || '').trim();
     const q = (req.query.q || '').trim();
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
+    const limit = sanitizeLimit(req.query.limit, 100, 500);
     if (!talukId) {
       return res.status(400).json({ success: false, message: 'talukId query parameter is required.' });
     }
@@ -100,14 +106,15 @@ export const getVillages = async (req, res) => {
       });
     }
     const pool = getDb();
+    // Inline validated integer LIMIT (mysql2/promise prepared statements reject bound limit params on MySQL 8)
     const [rows] = q
       ? await pool.execute(
-          'SELECT id, taluk_id, district_id, state_id, lgd_code, locality_type, name_en, pin_code FROM villages WHERE active_flag = 1 AND taluk_id = ? AND name_en LIKE ? ORDER BY name_en ASC LIMIT ?',
-          [talukId, `%${q}%`, limit]
+          `SELECT id, taluk_id, district_id, state_id, lgd_code, locality_type, name_en, pin_code FROM villages WHERE active_flag = 1 AND taluk_id = ? AND name_en LIKE ? ORDER BY name_en ASC LIMIT ${limit}`,
+          [talukId, `%${q}%`]
         )
       : await pool.execute(
-          'SELECT id, taluk_id, district_id, state_id, lgd_code, locality_type, name_en, pin_code FROM villages WHERE active_flag = 1 AND taluk_id = ? ORDER BY name_en ASC LIMIT ?',
-          [talukId, limit]
+          `SELECT id, taluk_id, district_id, state_id, lgd_code, locality_type, name_en, pin_code FROM villages WHERE active_flag = 1 AND taluk_id = ? ORDER BY name_en ASC LIMIT ${limit}`,
+          [talukId]
         );
     return res.status(200).json({ success: true, count: rows.length, data: rows });
   } catch (error) {
@@ -129,17 +136,21 @@ export const searchLocations = async (req, res) => {
 
     if (!isMysqlConnected()) {
       const lower = q.toLowerCase();
+      const states = q
+        ? SOUTH_INDIA_STATES.filter(s => s.name_en.toLowerCase().includes(lower)).slice(0, 10)
+        : [];
       const districts = q
         ? SOUTH_INDIA_DISTRICTS.filter(d => d.name_en.toLowerCase().includes(lower)).slice(0, 25)
         : [];
       return res.status(200).json({
         success: true,
-        data: { districts, taluks: [], villages: [] },
+        data: { states, districts, taluks: [], villages: [] },
         note: 'Taluk/Village/PIN search requires official LGD CSV import into MySQL.'
       });
     }
 
     const pool = getDb();
+    let states = [];
     let districts = [];
     let taluks = [];
     let villages = [];
@@ -159,6 +170,10 @@ export const searchLocations = async (req, res) => {
       villages = vRows;
     } else {
       const like = `%${q}%`;
+      const [sRows] = await pool.execute(
+        `SELECT id, lgd_code, name_en, entity_type FROM states WHERE active_flag = 1 AND name_en LIKE ? LIMIT 15`,
+        [like]
+      );
       const [dRows] = await pool.execute(
         `SELECT d.id, d.name_en, d.state_id, s.name_en AS state_name, d.headquarters
          FROM districts d JOIN states s ON s.id = d.state_id
@@ -183,12 +198,13 @@ export const searchLocations = async (req, res) => {
          WHERE v.active_flag = 1 AND v.name_en LIKE ? LIMIT 40`,
         [like]
       );
+      states = sRows;
       districts = dRows;
       taluks = tRows;
       villages = vRows;
     }
 
-    return res.status(200).json({ success: true, data: { districts, taluks, villages } });
+    return res.status(200).json({ success: true, data: { states, districts, taluks, villages } });
   } catch (error) {
     console.error('searchLocations error:', error.message);
     return res.status(500).json({ success: false, message: 'Unable to search locations.' });
@@ -205,7 +221,7 @@ export const adminImportLgdLocations = async (req, res) => {
     if (!csvText || typeof csvText !== 'string') {
       return res.status(400).json({ success: false, message: 'csvText is required.' });
     }
-    const rows = parseCsvText(csvText);
+    const rows = parseCsvText(csvText, { type });
     if (rows.length === 0) {
       return res.status(400).json({ success: false, message: 'CSV contains no data rows.' });
     }

@@ -90,8 +90,27 @@ export default function LocationPicker({ value = {}, onChange }) {
     const res = await api.searchLocations(isPin ? { pin: raw } : { q: raw });
     setSearching(false);
     if (res?.success) {
-      setSearchResults(res.data || { districts: [], taluks: [], villages: [] });
+      setSearchResults(res.data || { states: [], districts: [], taluks: [], villages: [] });
     }
+  };
+
+  const handlePickState = (s) => {
+    onChange({ stateId: s.id, districtId: '', talukId: '', villageId: '', stateName: s.name_en, districtName: '' });
+    setSearchResults(null);
+    setSearchQuery('');
+  };
+
+  const handlePickTaluk = (tl) => {
+    onChange({
+      stateId: tl.state_id,
+      districtId: tl.district_id,
+      talukId: tl.id,
+      villageId: '',
+      stateName: tl.state_name || '',
+      districtName: tl.district_name || ''
+    });
+    setSearchResults(null);
+    setSearchQuery('');
   };
 
   const handlePickDistrict = (d) => {
@@ -151,7 +170,7 @@ export default function LocationPicker({ value = {}, onChange }) {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('flowerIntel.locationSearchPlaceholder', 'Search district, village, town or 6-digit PIN...')}
+            placeholder={t('flowerIntel.locationSearchPlaceholder', 'Search state, district, taluk/mandal, village, town or 6-digit PIN...')}
             className="w-full min-w-0 pl-8 pr-3 py-2 rounded-xl border border-green-200 bg-white text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[40px]"
           />
         </div>
@@ -165,10 +184,20 @@ export default function LocationPicker({ value = {}, onChange }) {
       </form>
 
       {searchResults && (
-        <div className="bg-white border border-green-200 rounded-xl p-3 flex flex-col gap-2 max-h-48 overflow-y-auto text-xs">
-          {searchResults.districts?.length === 0 && searchResults.villages?.length === 0 && (
+        <div className="bg-white border border-green-200 rounded-xl p-3 flex flex-col gap-2 max-h-56 overflow-y-auto text-xs">
+          {!searchResults.states?.length && !searchResults.districts?.length && !searchResults.taluks?.length && !searchResults.villages?.length && (
             <span className="text-gray-500">{t('flowerIntel.noLocationMatch', 'No matching location found.')}</span>
           )}
+          {searchResults.states?.map(s => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => handlePickState(s)}
+              className="text-left px-2.5 py-1.5 rounded-lg hover:bg-green-50 font-semibold text-[#1B4332] cursor-pointer"
+            >
+              {s.name_en} <span className="text-gray-500 font-normal">({t('flowerIntel.stateLabel', 'State / UT')})</span>
+            </button>
+          ))}
           {searchResults.districts?.map(d => (
             <button
               key={d.id}
@@ -177,6 +206,16 @@ export default function LocationPicker({ value = {}, onChange }) {
               className="text-left px-2.5 py-1.5 rounded-lg hover:bg-green-50 font-semibold text-[#1B4332] cursor-pointer"
             >
               {d.name_en} <span className="text-gray-500 font-normal">({d.state_name || t('flowerIntel.districtLabel', 'District')})</span>
+            </button>
+          ))}
+          {searchResults.taluks?.map(tl => (
+            <button
+              key={tl.id}
+              type="button"
+              onClick={() => handlePickTaluk(tl)}
+              className="text-left px-2.5 py-1.5 rounded-lg hover:bg-green-50 font-semibold text-[#1B4332] cursor-pointer"
+            >
+              {tl.name_en} <span className="text-gray-500 font-normal">— {tl.unit_type === 'mandal' ? 'Mandal' : 'Taluk'}, {tl.district_name}, {tl.state_name}</span>
             </button>
           ))}
           {searchResults.villages?.map(v => (
