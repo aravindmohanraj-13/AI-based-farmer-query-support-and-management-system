@@ -257,6 +257,9 @@ def check_image_quality():
     if "," in image_base64:
       image_base64 = image_base64.split(",", 1)[1]
 
+    if len(image_base64) > 6 * 1024 * 1024:
+      return jsonify({"success": False, "quality": "Invalid", "warnings": ["Image exceeds maximum allowed size."]}), 413
+
     raw_bytes = base64.b64decode(image_base64)
     img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
     width, height = img.size
@@ -296,8 +299,8 @@ def check_image_quality():
       "sharpness": round(sharpness, 1),
       "warnings": warnings
     })
-  except Exception as e:
-    return jsonify({"success": False, "quality": "Invalid", "warnings": [f"Unable to read image: {str(e)[:120]}"]}), 400
+  except Exception:
+    return jsonify({"success": False, "quality": "Invalid", "warnings": ["Unable to read the uploaded image. Please upload a valid JPEG, PNG, or WebP photo."]}), 400
 
 @app.route("/api/analyze-plant", methods=["POST"])
 def analyze_plant():

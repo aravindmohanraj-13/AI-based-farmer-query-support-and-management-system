@@ -236,7 +236,9 @@ export class GeminiProvider extends AIProvider {
       );
 
       const duration = Date.now() - startTime;
-      const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const content = (response.data?.candidates?.[0]?.content?.parts || [])
+        .map(p => (typeof p?.text === 'string' ? p.text : ''))
+        .join('');
       console.log(`[GeminiProvider] generateContent ok | model=${activeModel} | durationMs=${duration}`);
       return content;
     } catch (error) {
@@ -635,13 +637,20 @@ Return ONLY a valid JSON object matching this exact schema:
     const langLabel = langLabels[language] || 'English';
 
     const answerLines = [];
-    if (answers.duration) answerLines.push(`Symptom duration: ${answers.duration}`);
-    if (answers.wholePlantAffected) answerLines.push(`Whole plant affected: ${answers.wholePlantAffected}`);
-    if (answers.isSpreading) answerLines.push(`Spreading to nearby plants: ${answers.isSpreading}`);
-    if (answers.irrigationRegular) answerLines.push(`Regular irrigation: ${answers.irrigationRegular}`);
-    if (answers.lastFertilizer) answerLines.push(`Last fertilizer applied: ${answers.lastFertilizer}`);
-    if (answers.plantAge) answerLines.push(`Plant age: ${answers.plantAge}`);
-    if (answers.previousTreatment) answerLines.push(`Prior treatments: ${answers.previousTreatment}`);
+    const duration = answers.startedWhen || answers.duration;
+    const affectedPart = answers.affectedPart || answers.wholePlantAffected;
+    const spreading = answers.spreadPattern || answers.isSpreading;
+    const irrigation = answers.irrigationFreq || answers.irrigationRegular;
+    const weather = answers.recentWeather;
+    const priorTreatment = answers.recentSprays || answers.previousTreatment;
+    if (duration) answerLines.push(`Symptom duration / started: ${String(duration).slice(0, 200)}`);
+    if (affectedPart) answerLines.push(`Affected plant parts: ${String(affectedPart).slice(0, 200)}`);
+    if (weather) answerLines.push(`Recent weather / rain / humidity: ${String(weather).slice(0, 200)}`);
+    if (spreading) answerLines.push(`Spreading pattern: ${String(spreading).slice(0, 200)}`);
+    if (irrigation) answerLines.push(`Watering / drainage condition: ${String(irrigation).slice(0, 200)}`);
+    if (answers.lastFertilizer) answerLines.push(`Last fertilizer applied: ${String(answers.lastFertilizer).slice(0, 200)}`);
+    if (answers.plantAge) answerLines.push(`Plant age / stage: ${String(answers.plantAge).slice(0, 200)}`);
+    if (priorTreatment) answerLines.push(`Recent sprays / treatments: ${String(priorTreatment).slice(0, 200)}`);
 
     const prompt = `You are a careful agricultural plant health advisor specializing in South Indian flowers.
 Assess the provided ${photos.length} photograph(s) for possible fungal, bacterial, viral, pest, nutrient deficiency, water stress, or heat stress issues.

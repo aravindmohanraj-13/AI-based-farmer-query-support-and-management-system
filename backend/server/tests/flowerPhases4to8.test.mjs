@@ -369,10 +369,64 @@ await run('10. compareFlowerVarieties rejects non-string elements cleanly', asyn
 await run('11. Migration 004 is purely additive and safe', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
+  const { splitSqlStatements } = await import('../config/migrations.js');
   const sql = fs.readFileSync(path.resolve(process.cwd(), '../database/migrations/004_flower_intel_corrections_and_tasks.sql'), 'utf8');
+  const stmts = splitSqlStatements(sql);
+  assert.equal(stmts.length, 2, 'Expected exactly 2 CREATE TABLE IF NOT EXISTS statements');
   assert.match(sql, /CREATE TABLE IF NOT EXISTS plant_identification_corrections/i);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS recovery_tasks/i);
   assert.equal(/\b(DROP\s+TABLE|TRUNCATE|DELETE\s+FROM)\b/i.test(sql), false, 'Migration must not be destructive');
+});
+
+// 12. Cross-user FK spoofing rejected on createRecoveryPlan
+await run('12. createRecoveryPlan rejects another user farmId with 404', async () => {
+  const fA = makeRes();
+  await createFlowerFarm({ user: { id: 'farmer_fk_A' }, body: { farmName: 'Private Plot A', areaValue: 1, areaUnit: 'acres' } }, fA);
+  assert.equal(fA.statusCode, 201);
+  const farmAId = fA.body.data.id;
+
+  const spoof = makeRes();
+  await createRecoveryPlan({
+    user: { id: 'farmer_fk_B' },
+    body: { farmId: farmAId, diseaseName: 'Spoof Attempt', issueType: 'fungal' }
+  }, spoof);
+  assert.equal(spoof.statusCode, 404);
+
+  await deleteFlowerFarm({ user: { id: 'farmer_fk_A' }, params: { id: farmAId } }, makeRes());
+});
+
+// 13. GeminiProvider.diagnosePlantImages maps all 7 frontend follow-up keys into prompt
+await run('13. GeminiProvider.diagnosePlantImages preserves all 7 frontend follow-up answers', async () => {
+  const gp = new GeminiProvider();
+  let capturedUserText = '';
+  gp.generateJSON = async (contents) => {
+    capturedUserText = contents?.[0]?.parts?.[0]?.text || '';
+    return { possibleProblem: 'Leaf Spot', issueType: 'fungal', confidence: 65, severity: 'Moderate' };
+  };
+  await gp.diagnosePlantImages([{ mimeType: 'image/jpeg', data: 'AAAA', part: 'leaf' }], {
+    plantName: 'Jasmine',
+    language: 'en',
+    answers: {
+      startedWhen: '5 days ago',
+      affectedPart: 'Lower leaves',
+      recentWeather: 'Heavy rain',
+      irrigationFreq: 'Daily drip',
+      recentSprays: 'Neem oil',
+      spreadPattern: 'Corner patch',
+      plantAge: '6 months'
+    }
+  });
+  for (const val of ['5 days ago', 'Lower leaves', 'Heavy rain', 'Daily drip', 'Neem oil', 'Corner patch', '6 months']) {
+    assert.ok(capturedUserText.includes(val), `Missing follow-up answer in Gemini prompt: ${val}`);
+  }
+});
+
+// 14. RBAC defense-in-depth on plantIntelRoutes
+await run('14. plantIntelRoutes restricts access to farmer/expert/admin (blocks buyer)', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const src = fs.readFileSync(path.resolve(process.cwd(), 'routes/plantIntelRoutes.js'), 'utf8');
+  assert.match(src, /router\.use\(protect,\s*authorize\('farmer',\s*'expert',\s*'admin'\)\)/);
 });
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed\n`);

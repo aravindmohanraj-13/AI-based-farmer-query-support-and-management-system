@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, authorize } from '../middleware/authMiddleware.js';
 import { createRateLimiter } from '../middleware/securityMiddleware.js';
 import {
   postIdentifyPlant,
@@ -50,7 +50,7 @@ const calcRateLimiter = createRateLimiter({
   message: 'Too many calculation requests. Please wait a moment.'
 });
 
-router.use(protect);
+router.use(protect, authorize('farmer', 'expert', 'admin'));
 
 // Phase 4: AI Plant Identification, Corrections & History
 router.post('/identify', plantIdRateLimiter, postIdentifyPlant);

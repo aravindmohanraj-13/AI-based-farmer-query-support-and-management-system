@@ -35,6 +35,31 @@ const safeParse = (v) => {
   try { return JSON.parse(v); } catch { return v; }
 };
 
+async function verifyOwnedFarm(farmId, userId) {
+  if (!farmId) return true;
+  if (!isMysqlConnected()) return true; // local farms live in recoveryAndFarmsController
+  const [rows] = await getDb().execute(
+    'SELECT id FROM farmer_flower_farms WHERE id = ? AND user_id = ? LIMIT 1',
+    [String(farmId), String(userId)]
+  );
+  return rows.length > 0;
+}
+
+async function verifyOwnedIdentification(identId, userId) {
+  if (!identId) return true;
+  if (isMysqlConnected()) {
+    const [rows] = await getDb().execute(
+      'SELECT id FROM plant_identification_history WHERE id = ? AND user_id = ? LIMIT 1',
+      [String(identId), String(userId)]
+    );
+    return rows.length > 0;
+  }
+  return localIdentStore.some(r => r.id === String(identId) && r.user_id === String(userId));
+}
+
+export const hasLocalHealthReportOwnedBy = (healthReportId, userId) =>
+  localHealthStore.some(r => r.id === String(healthReportId) && r.user_id === String(userId));
+
 export const postIdentifyPlant = async (req, res) => {
   try {
     const userId = req.user?.id;
@@ -43,6 +68,9 @@ export const postIdentifyPlant = async (req, res) => {
     }
 
     const { photos, image, language = 'en', notes = '', farmId = null } = req.body || {};
+    if (farmId && !(await verifyOwnedFarm(farmId, userId))) {
+      return res.status(404).json({ success: false, message: 'Referenced farm plot was not found.' });
+    }
     const photoList = Array.isArray(photos) && photos.length > 0
       ? photos
       : (image ? [{ part: 'flower', dataUrl: image }] : []);
@@ -359,6 +387,12 @@ export const postDiagnosePlant = async (req, res) => {
       photos, image, plantName = '', matchedCropId = null, identificationId = null,
       farmId = null, answers = {}, language = 'en'
     } = req.body || {};
+    if (farmId && !(await verifyOwnedFarm(farmId, userId))) {
+      return res.status(404).json({ success: false, message: 'Referenced farm plot was not found.' });
+    }
+    if (identificationId && !(await verifyOwnedIdentification(identificationId, userId))) {
+      return res.status(404).json({ success: false, message: 'Referenced identification record was not found.' });
+    }
     const photoList = Array.isArray(photos) && photos.length > 0
       ? photos
       : (image ? [{ part: 'leaf', dataUrl: image }] : []);
@@ -535,6 +569,9 @@ export const postCalculateFertilizer = async (req, res) => {
     } = req.body || {};
 
     if (!flowerCropId) return res.status(400).json({ success: false, message: 'Please select a flower crop.' });
+    if (farmId && !(await verifyOwnedFarm(farmId, userId))) {
+      return res.status(404).json({ success: false, message: 'Referenced farm plot was not found.' });
+    }
 
     let crop = null;
     let variety = null;

@@ -10,6 +10,7 @@ import { getDb, getDbStatus } from '../config/db.js';
 import { getReminderDb } from '../models/Reminder.js';
 import { validateAndNormalizePhotos } from '../services/plantIntel/plantIdService.js';
 import { convertArea } from '../services/plantIntel/fertilizerCalculatorService.js';
+import { hasLocalHealthReportOwnedBy } from './plantIntelController.js';
 
 const isMysqlConnected = () => {
   const s = getDbStatus();
@@ -205,6 +206,23 @@ export const createRecoveryPlan = async (req, res) => {
 
     if (!diseaseName || typeof diseaseName !== 'string' || !diseaseName.trim()) {
       return res.status(400).json({ success: false, message: 'Disease or issue name is required to start a recovery plan.' });
+    }
+
+    if (farmId) {
+      const ownsFarm = isMysqlConnected()
+        ? (await getDb().execute('SELECT id FROM farmer_flower_farms WHERE id = ? AND user_id = ? LIMIT 1', [String(farmId), userId]))[0].length > 0
+        : localFarms.some(f => f.id === String(farmId) && f.user_id === userId);
+      if (!ownsFarm) {
+        return res.status(404).json({ success: false, message: 'Referenced farm plot was not found.' });
+      }
+    }
+    if (healthReportId) {
+      const ownsReport = isMysqlConnected()
+        ? (await getDb().execute('SELECT id FROM plant_health_reports WHERE id = ? AND user_id = ? LIMIT 1', [String(healthReportId), userId]))[0].length > 0
+        : hasLocalHealthReportOwnedBy(healthReportId, userId);
+      if (!ownsReport) {
+        return res.status(404).json({ success: false, message: 'Referenced plant health report was not found.' });
+      }
     }
 
     const planId = 'rcp_' + crypto.randomBytes(8).toString('hex');
