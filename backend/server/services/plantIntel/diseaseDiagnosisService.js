@@ -54,13 +54,16 @@ export function matchDiseaseCatalog(rawResult, diseases = [], treatments = [], m
   return { matchedDisease: best, verifiedTreatments: matchedTrts };
 }
 
-export function calibrateDiagnosisResult(raw, { qualityWarnings = [], language = 'en', catalogDiseases = [], catalogTreatments = [], matchedCropId = null, farmerAnswers = {} } = {}) {
-  const clamp = (v) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
-  };
+export function normalizeConfidencePercent(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  // Normalize Gemini decimal confidence values (0 < n <= 1) into 0–100 percentages
+  const pct = n <= 1 ? n * 100 : n;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
 
-  const confidence = clamp(raw?.confidence);
+export function calibrateDiagnosisResult(raw, { qualityWarnings = [], language = 'en', catalogDiseases = [], catalogTreatments = [], matchedCropId = null, farmerAnswers = {} } = {}) {
+  const confidence = normalizeConfidencePercent(raw?.confidence);
   const rawType = String(raw?.issueType || 'inconclusive').toLowerCase().trim();
   const issueType = ALLOWED_ISSUE_TYPES.has(rawType) ? rawType : 'inconclusive';
   const severity = ['Low', 'Moderate', 'High', 'Uncertain'].includes(raw?.severity) ? raw.severity : 'Uncertain';

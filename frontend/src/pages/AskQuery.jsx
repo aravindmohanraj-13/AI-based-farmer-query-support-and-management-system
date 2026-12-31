@@ -130,6 +130,7 @@ export default function AskQuery() {
   const [playingKey, setPlayingKey] = useState(null);
   const [loadingTtsKey, setLoadingTtsKey] = useState(null);
   const audioPlayerRef = useRef(null);
+  const ttsBackendUnavailableRef = useRef(false);
 
   // Response State
   const [submitting, setSubmitting] = useState(false);
@@ -633,6 +634,12 @@ export default function AskQuery() {
       langHint || (voiceLang !== 'auto' ? voiceLang : (locale || 'en'))
     );
 
+    // If backend TTS already returned 503 in this session, skip straight to browser SpeechSynthesis
+    if (ttsBackendUnavailableRef.current) {
+      speakWithBrowserTTS(clean, targetLang, key);
+      return;
+    }
+
     setLoadingTtsKey(key);
     try {
       const ttsRes = await api.textToSpeech(clean, targetLang, ttsVoice, token);
@@ -656,6 +663,10 @@ export default function AskQuery() {
           speakWithBrowserTTS(clean, targetLang, key);
         });
         return;
+      }
+      if (ttsRes && ttsRes.status === 503) {
+        ttsBackendUnavailableRef.current = true;
+        setVoiceInfoNotice('Using browser speech playback (cloud TTS service is currently unavailable).');
       }
     } catch (e) {
       // Fall through to browser TTS seamlessly

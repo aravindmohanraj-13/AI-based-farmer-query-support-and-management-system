@@ -27,6 +27,14 @@ const MOP_K2O_FRACTION = 0.60;
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const round3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
 
+const formatTotalManureUnit = (rawUnit = 'kg') => {
+  const cleaned = String(rawUnit || 'kg')
+    .replace(/\s*\/\s*(ha|hectare|hectares|acre|acres|plant|plants)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return cleaned || 'kg';
+};
+
 export function convertArea(value, unit = 'acres') {
   const num = Number(value);
   if (!Number.isFinite(num) || num <= 0) {
@@ -169,7 +177,7 @@ export function calculateFertilizerPlan({
         organicManure = {
           basisUnit: basis,
           totalQty: round2(baseOrg * multiplier),
-          unit: nutrientRecommendation.organic_manure_unit || 'kg'
+          unit: formatTotalManureUnit(nutrientRecommendation.organic_manure_unit || 'kg')
         };
       }
     } else {

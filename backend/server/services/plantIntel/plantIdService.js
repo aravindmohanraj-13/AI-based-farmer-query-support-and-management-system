@@ -145,15 +145,17 @@ export function matchFlowerCropCatalog(rawResult, flowerCrops = [], flowerVariet
 /**
  * Enforce strict scientific confidence rules server-side (never blindly trust raw LLM claims).
  */
-export function calibrateIdentificationResult(raw, { qualityWarnings = [], language = 'en', catalogCrops = [], catalogVarieties = [] } = {}) {
-  const clamp = (v) => {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return 0;
-    return Math.max(0, Math.min(100, Math.round(n)));
-  };
+export function normalizeConfidencePercent(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  // Normalize Gemini decimal confidence values (0 < n <= 1) into 0–100 percentages
+  const pct = n <= 1 ? n * 100 : n;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
 
-  const speciesConfidence = clamp(raw?.speciesConfidence);
-  const rawVarietyConfidence = clamp(raw?.varietyConfidence);
+export function calibrateIdentificationResult(raw, { qualityWarnings = [], language = 'en', catalogCrops = [], catalogVarieties = [] } = {}) {
+  const speciesConfidence = normalizeConfidencePercent(raw?.speciesConfidence);
+  const rawVarietyConfidence = normalizeConfidencePercent(raw?.varietyConfidence);
   const isPlant = raw?.isPlant !== false && String(raw?.imageQuality || '') !== 'NotAPlant';
 
   // Strict variety guardrail: only report variety if visually distinguishable AND >= 65%

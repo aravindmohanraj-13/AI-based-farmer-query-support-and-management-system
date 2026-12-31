@@ -29,6 +29,12 @@ const localCorrectionsStore = [];
 const localHealthStore = [];
 const localCalcStore = [];
 
+const sanitizeLimit = (raw, fallback = 25, max = 100) => {
+  const parsed = parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.min(Math.floor(parsed), max);
+};
+
 const safeParse = (v) => {
   if (v === null || v === undefined) return null;
   if (typeof v !== 'string') return v;
@@ -161,9 +167,10 @@ export const listIdentifications = async (req, res) => {
     const userId = String(req.user?.id || '');
     if (!userId) return res.status(401).json({ success: false, message: 'Authentication required.' });
 
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 25, 1), 100);
+    const limit = sanitizeLimit(req.query.limit, 25, 100);
 
     if (isMysqlConnected()) {
+      // Inline validated integer LIMIT (mysql2/promise execute() rejects bound LIMIT ? on Aiven MySQL 8)
       const [rows] = await getDb().execute(
         `SELECT h.id, h.species_name, h.scientific_name, h.matched_crop_id, h.variety_guess,
                 h.species_confidence, h.variety_confidence, h.alternatives_json,
@@ -173,8 +180,8 @@ export const listIdentifications = async (req, res) => {
          LEFT JOIN flower_crops fc ON fc.id = h.matched_crop_id
          WHERE h.user_id = ?
          ORDER BY h.created_at DESC
-         LIMIT ?`,
-        [userId, limit]
+         LIMIT ${limit}`,
+        [userId]
       );
       const formatted = rows.map(r => {
         const photos = safeParse(r.photos_json) || [];
@@ -481,8 +488,9 @@ export const postDiagnosePlant = async (req, res) => {
 export const listHealthReports = async (req, res) => {
   try {
     const userId = String(req.user?.id || '');
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 25, 1), 100);
+    const limit = sanitizeLimit(req.query.limit, 25, 100);
     if (isMysqlConnected()) {
+      // Inline validated integer LIMIT (mysql2/promise execute() rejects bound LIMIT ? on Aiven MySQL 8)
       const [rows] = await getDb().execute(
         `SELECT r.id, r.diagnosis_status, r.matched_disease_id, r.severity,
                 r.observed_symptoms_json, r.immediate_actions_json, r.preventive_actions_json,
@@ -492,8 +500,8 @@ export const listHealthReports = async (req, res) => {
          LEFT JOIN plant_disease_catalog d ON d.id = r.matched_disease_id
          WHERE r.user_id = ?
          ORDER BY r.created_at DESC
-         LIMIT ?`,
-        [userId, limit]
+         LIMIT ${limit}`,
+        [userId]
       );
       const data = rows.map(r => {
         const photos = safeParse(r.photos_json) || [];
@@ -671,11 +679,12 @@ export const postCalculateFertilizer = async (req, res) => {
 export const listFertilizerHistory = async (req, res) => {
   try {
     const userId = String(req.user?.id || '');
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 25, 1), 100);
+    const limit = sanitizeLimit(req.query.limit, 25, 100);
     if (isMysqlConnected()) {
+      // Inline validated integer LIMIT (mysql2/promise execute() rejects bound LIMIT ? on Aiven MySQL 8)
       const [rows] = await getDb().execute(
-        'SELECT * FROM fertilizer_calculations WHERE user_id = ? ORDER BY created_at DESC LIMIT ?',
-        [userId, limit]
+        `SELECT * FROM fertilizer_calculations WHERE user_id = ? ORDER BY created_at DESC LIMIT ${limit}`,
+        [userId]
       );
       const data = rows.map(r => ({ ...r, result_json: safeParse(r.result_json) }));
       return res.status(200).json({ success: true, count: data.length, data });
