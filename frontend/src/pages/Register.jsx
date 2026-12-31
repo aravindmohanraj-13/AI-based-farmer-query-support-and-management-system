@@ -4,10 +4,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { 
   Sprout, Phone, Lock, User, MapPin, Mail, Globe, 
-  AlertCircle, ChevronDown, CheckCircle2, ShieldCheck, RefreshCw, ArrowRight, ExternalLink
+  AlertCircle, ChevronDown, CheckCircle2, ShieldCheck, RefreshCw, ArrowRight
 } from 'lucide-react';
 import { api } from '../services/api';
-import { API_BASE_URL } from '../config/apiConfig';
 import OtpVerificationModal from '../components/OtpVerificationModal';
 
 export default function Register() {
@@ -34,13 +33,11 @@ export default function Register() {
     }
   }, [locale]);
 
-  // Independent Email OTP (Resend) & Phone Ownership Verification (Telegram Bot)
+  // Independent Email OTP (Apps Script / configured email provider) & Mobile SMS OTP (Fast2SMS)
   const [otpModalOpen, setOtpModalOpen] = useState(false);
-  const [activeOtpChannel, setActiveOtpChannel] = useState(null); // 'email'
+  const [activeOtpChannel, setActiveOtpChannel] = useState(null); // 'email' | 'phone'
   const [emailVerificationId, setEmailVerificationId] = useState('');
   const [phoneVerificationId, setPhoneVerificationId] = useState('');
-  const [telegramDeepLink, setTelegramDeepLink] = useState('');
-  const [phoneExpiresIn, setPhoneExpiresIn] = useState(0);
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
   const [targetEmailMasked, setTargetEmailMasked] = useState('');
@@ -54,50 +51,11 @@ export default function Register() {
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Poll Telegram phone verification status every 3s while session is pending
-  useEffect(() => {
-    if (!phoneVerificationId || phoneVerified || !telegramDeepLink) return;
-
-    const pollInterval = setInterval(async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/auth/phone-verify/status/${encodeURIComponent(phoneVerificationId)}`);
-        const data = await res.json();
-        if (data.success && data.verified) {
-          setPhoneVerified(true);
-          setTelegramDeepLink('');
-          setPhoneExpiresIn(0);
-          setError('');
-          setSuccessMsg('Mobile number verified via Telegram successfully!');
-        } else if (data.status === 'EXPIRED' || data.status === 'LOCKED') {
-          setTelegramDeepLink('');
-          setPhoneExpiresIn(0);
-          setPhoneVerificationId('');
-          setError('Phone verification session expired or locked. Please click Verify Phone to try again.');
-        }
-      } catch {
-        // Transient network issue; keep polling until expiry
-      }
-    }, 3000);
-
-    return () => clearInterval(pollInterval);
-  }, [phoneVerificationId, phoneVerified, telegramDeepLink]);
-
-  // Countdown timer for active Telegram link
-  useEffect(() => {
-    if (!telegramDeepLink || phoneVerified || phoneExpiresIn <= 0) return;
-    const timer = setInterval(() => {
-      setPhoneExpiresIn(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [telegramDeepLink, phoneVerified, phoneExpiresIn]);
-
   const handlePhoneChange = (val) => {
     setPhone(val);
-    if (phoneVerified || phoneVerificationId || telegramDeepLink) {
+    if (phoneVerified || phoneVerificationId) {
       setPhoneVerified(false);
       setPhoneVerificationId('');
-      setTelegramDeepLink('');
-      setPhoneExpiresIn(0);
       setTargetPhoneMasked('');
     }
   };
@@ -153,7 +111,7 @@ export default function Register() {
     const cleanPhone = phone.trim().replace(/\D/g, '');
     const indianTen = cleanPhone.length === 12 && cleanPhone.startsWith('91') ? cleanPhone.slice(2) : cleanPhone;
     if (!/^[6-9]\d{9}$/.test(indianTen)) {
-      setError('Please enter a valid 10-digit Indian mobile number.');
+      setError(t('registerOtp.invalidPhone', 'Please enter a valid 10-digit Indian mobile number.'));
       return;
     }
 
@@ -162,26 +120,21 @@ export default function Register() {
     setSendingPhoneOtp(true);
 
     try {
-      const httpRes = await fetch(`${API_BASE_URL}/auth/phone-verify/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: phone.trim(), purpose: 'REGISTRATION' })
-      });
-      const res = await httpRes.json();
+      const res = await api.sendPhoneOtp(phone.trim(), 'REGISTRATION');
       setSendingPhoneOtp(false);
 
-      if (res.success && res.deepLink) {
+      if (res.success) {
         setPhoneVerificationId(res.verificationId);
-        setTargetPhoneMasked(res.phoneMasked || '');
-        setTelegramDeepLink(res.deepLink);
-        setPhoneExpiresIn(res.expiresIn || 300);
-        setSuccessMsg('Tap "Open Telegram to Verify", press Start, and share your phone number.');
+        setTargetPhoneMasked(res.targetPhoneMasked || '');
+        setActiveOtpChannel('phone');
+        setOtpModalOpen(true);
+        setSuccessMsg(res.message || t('registerOtp.smsSent', 'OTP sent successfully to your mobile number.'));
       } else {
-        setError(res.message || 'Unable to start phone verification. Please check your mobile number.');
+        setError(res.message || t('registerOtp.smsFailed', 'Unable to deliver SMS OTP right now. Please try email verification or try again later.'));
       }
     } catch (err) {
       setSendingPhoneOtp(false);
-      setError('Unable to reach phone verification service. Please try again.');
+      setError(t('registerOtp.smsReachError', 'Unable to reach SMS verification service. Please try again.'));
     }
   };
 
@@ -349,15 +302,15 @@ export default function Register() {
           {/* Phone Number */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs uppercase font-bold text-[#5F6F52] tracking-wider">Mobile Number</label>
-              {phoneVerified || isVerified ? (
+              <label className="text-xs uppercase font-bold text-[#5F6F52] tracking-wider">{t('registerOtp.mobileLabel', 'Mobile Number')}</label>
+              {phoneVerified ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                  Verified
+                  {t('registerOtp.verifiedBadge', 'Verified')}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                  OTP Required
+                  {t('registerOtp.optionalBadge', 'Optional if email verified')}
                 </span>
               )}
             </div>
@@ -377,15 +330,15 @@ export default function Register() {
           {/* Email Address */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs uppercase font-bold text-[#5F6F52] tracking-wider">Email Address</label>
-              {emailVerified || isVerified ? (
+              <label className="text-xs uppercase font-bold text-[#5F6F52] tracking-wider">{t('registerOtp.emailLabel', 'Email Address')}</label>
+              {emailVerified ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                  Verified
+                  {t('registerOtp.verifiedBadge', 'Verified')}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                  OTP Required
+                  {t('registerOtp.optionalBadgeEmail', 'Optional if phone verified')}
                 </span>
               )}
             </div>
@@ -417,19 +370,19 @@ export default function Register() {
               <div>
                 <p className={`font-bold ${isVerified ? 'text-[#166534]' : 'text-[#1B4332]'}`}>
                   {emailVerified && phoneVerified
-                    ? 'Email & Mobile Verified'
+                    ? t('registerOtp.bothVerified', 'Email & Mobile Verified')
                     : emailVerified
-                      ? 'Email Verified (Phone Unverified)'
+                      ? t('registerOtp.emailOnlyVerified', 'Email Verified (Phone Unverified)')
                       : phoneVerified
-                        ? 'Phone Verified (Email Unverified)'
-                        : 'Verify Email or Phone Number'}
+                        ? t('registerOtp.phoneOnlyVerified', 'Phone Verified (Email Unverified)')
+                        : t('registerOtp.verifyPromptTitle', 'Verify Email or Mobile Number')}
                 </p>
                 <p className="text-[11px] text-[#5F6F52] leading-tight">
                   {emailVerified && phoneVerified
-                    ? 'Both contacts independently verified.'
+                    ? t('registerOtp.bothVerifiedDesc', 'Both contacts independently verified.')
                     : isVerified
-                      ? 'Ready to register! You may optionally verify the other contact too.'
-                      : 'Verify either your email address OR mobile number to continue.'}
+                      ? t('registerOtp.oneVerifiedDesc', 'Ready to register! You may optionally verify the other contact too.')
+                      : t('registerOtp.verifyPromptDesc', 'Verify either your email address OR mobile number via OTP to continue.')}
                 </p>
               </div>
             </div>
@@ -440,63 +393,41 @@ export default function Register() {
                   type="button"
                   onClick={handleSendEmailOtp}
                   disabled={sendingEmailOtp || emailVerified || !email}
-                  className={`flex-1 min-w-[130px] px-3 py-2 rounded-xl font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex-1 min-w-[130px] min-h-[44px] px-3 py-2 rounded-xl font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     emailVerified
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                       : 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
                   }`}
                 >
                   {sendingEmailOtp ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
                   ) : emailVerified ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   ) : (
-                    <Mail className="w-3.5 h-3.5" />
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span>{emailVerified ? 'Email Verified' : (sendingEmailOtp ? 'Sending...' : 'Verify Email')}</span>
+                  <span>{emailVerified ? t('registerOtp.emailVerifiedBtn', 'Email Verified') : (sendingEmailOtp ? t('registerOtp.sending', 'Sending...') : t('registerOtp.verifyEmailBtn', 'Verify Email'))}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSendPhoneOtp}
                   disabled={sendingPhoneOtp || phoneVerified || !phone}
-                  className={`flex-1 min-w-[130px] px-3 py-2 rounded-xl font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex-1 min-w-[130px] min-h-[44px] px-3 py-2 rounded-xl font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     phoneVerified
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                       : 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
                   }`}
                 >
                   {sendingPhoneOtp ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
                   ) : phoneVerified ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   ) : (
-                    <Phone className="w-3.5 h-3.5" />
+                    <Phone className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span>{phoneVerified ? 'Phone Verified' : (sendingPhoneOtp ? 'Sending...' : 'Verify Phone')}</span>
+                  <span>{phoneVerified ? t('registerOtp.phoneVerifiedBtn', 'Phone Verified') : (sendingPhoneOtp ? t('registerOtp.sending', 'Sending...') : t('registerOtp.verifyPhoneBtn', 'Verify Mobile SMS'))}</span>
                 </button>
-              </div>
-            )}
-            {telegramDeepLink && !phoneVerified && (
-              <div className="rounded-xl bg-[#E0F2FE] border border-[#7DD3FC] p-3 flex flex-col gap-2 text-[#0C4A6E]">
-                <p className="text-[11px] font-semibold leading-snug">
-                  Free Telegram Verification for <span className="font-mono font-bold">{targetPhoneMasked || phone}</span>:
-                  tap below, press <strong>Start</strong> in Telegram, and tap <strong>Share My Phone Number</strong>.
-                </p>
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <a
-                    href={telegramDeepLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-sm transition-all"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open Telegram to Verify</span>
-                  </a>
-                  <span className="text-[11px] font-mono font-bold text-[#0369A1]">
-                    Waiting... {Math.floor(phoneExpiresIn / 60)}:{String(phoneExpiresIn % 60).padStart(2, '0')}
-                  </span>
-                </div>
               </div>
             )}
           </div>
