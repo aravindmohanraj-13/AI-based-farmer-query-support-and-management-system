@@ -201,7 +201,7 @@ export const searchLocations = async (req, res) => {
  */
 export const adminImportLgdLocations = async (req, res) => {
   try {
-    const { type = 'villages', csvText = '', dryRun = true } = req.body || {};
+    const { type = 'villages', csvText = '', dryRun = true, allowAllStates = false } = req.body || {};
     if (!csvText || typeof csvText !== 'string') {
       return res.status(400).json({ success: false, message: 'csvText is required.' });
     }
@@ -213,7 +213,11 @@ export const adminImportLgdLocations = async (req, res) => {
     if (!dryRun && !pool) {
       return res.status(503).json({ success: false, message: 'MySQL database must be connected to commit LGD imports.' });
     }
-    const result = await importLgdCsvRows(rows, type, { dryRun: Boolean(dryRun), pool });
+    const result = await importLgdCsvRows(rows, type, {
+      dryRun: Boolean(dryRun),
+      pool,
+      allowAllStates: Boolean(allowAllStates)
+    });
     return res.status(200).json({ success: true, report: result });
   } catch (error) {
     console.error('adminImportLgdLocations error:', error.message);

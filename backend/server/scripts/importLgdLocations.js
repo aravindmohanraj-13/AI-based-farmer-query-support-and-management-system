@@ -87,7 +87,7 @@ export function parseCsvText(csvText) {
  * Validate and normalize parsed LGD CSV rows for a target level.
  * Returns normalized rows + summary stats + validation warnings.
  */
-export function validateLgdRows(rows, type) {
+export function validateLgdRows(rows, type, { allowAllStates = false } = {}) {
   const validTypes = new Set(['districts', 'taluks', 'villages']);
   if (!validTypes.has(type)) {
     throw new Error(`Invalid import type "${type}". Must be districts, taluks, or villages.`);
@@ -103,14 +103,25 @@ export function validateLgdRows(rows, type) {
     const lineNum = idx + 2;
     const rawStateCode = pick(row, ['state_lgd_code', 'state_code']);
     const rawStateName = pick(row, ['state_name', 'state_name_en']);
-    const state =
+    let state =
       (rawStateCode && STATE_BY_CODE.get(rawStateCode)) ||
       (rawStateName && STATE_BY_NAME.get(rawStateName.toLowerCase())) ||
       null;
 
     if (!state || !ALLOWED_STATE_CODES.has(state.lgd_code)) {
-      skippedOutsideSouthIndia += 1;
-      return;
+      if (!allowAllStates) {
+        skippedOutsideSouthIndia += 1;
+        return;
+      }
+      if (!rawStateCode && !rawStateName) {
+        errors.push(`Line ${lineNum}: missing state code or state name`);
+        return;
+      }
+      state = {
+        id: `state_${slugify(rawStateName || rawStateCode).slice(0, 20)}`,
+        lgd_code: rawStateCode || `EXT-${slugify(rawStateName).toUpperCase().slice(0, 10)}`,
+        name_en: rawStateName || rawStateCode
+      };
     }
 
     if (type === 'districts') {
@@ -191,8 +202,8 @@ export function validateLgdRows(rows, type) {
 /**
  * Import validated LGD rows into Aiven MySQL (or dry-run preview without DB writes).
  */
-export async function importLgdCsvRows(rows, type, { dryRun = true, pool = null } = {}) {
-  const report = validateLgdRows(rows, type);
+export async function importLgdCsvRows(rows, type, { dryRun = true, pool = null, allowAllStates = false } = {}) {
+  const report = validateLgdRows(rows, type, { allowAllStates });
   if (dryRun || !pool) {
     return {
       dryRun: true,
@@ -299,9 +310,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const filePath = getArg('--file');
   const type = getArg('--type') || 'villages';
   const dryRun = args.includes('--dry-run');
+  const allowAllStates = args.includes('--all-states');
 
   if (!filePath || !fs.existsSync(filePath)) {
-    console.error('Usage: node importLgdLocations.js --file <path.csv> --type <districts|taluks|villages> [--dry-run]');
+    console.error('Usage: node importLgdLocations.js --file <path.csv> --type <districts|taluks|villages> [--dry-run] [--all-states]');
     process.exit(1);
   }
 
@@ -312,7 +324,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await connectDB();
   }
   const pool = dryRun ? null : getDb();
-  const result = await importLgdCsvRows(rows, type, { dryRun, pool });
+  const result = await importLgdCsvRows(rows, type, { dryRun, pool, allowAllStates });
   console.log(JSON.stringify(result, null, 2));
   process.exit(0);
 }

@@ -1986,5 +1986,107 @@ export const api = {
       console.error('submitFeedbackForm error:', e);
       return { success: false, message: e.message };
     }
+  },
+
+  // Flower & Plant Intelligence (Locations, Catalog, Recommendations, Compare)
+  getLocationStates: async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/locations/states`);
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  getLocationDistricts: async (stateId = '') => {
+    try {
+      const qs = stateId ? `?stateId=${encodeURIComponent(stateId)}` : '';
+      const res = await fetch(`${API_BASE_URL}/locations/districts${qs}`);
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  getLocationTaluks: async (districtId) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/locations/taluks?districtId=${encodeURIComponent(districtId)}`);
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  getLocationVillages: async (talukId, q = '') => {
+    try {
+      const qs = new URLSearchParams({ talukId });
+      if (q) qs.append('q', q);
+      const res = await fetch(`${API_BASE_URL}/locations/villages?${qs.toString()}`);
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  searchLocations: async ({ q = '', pin = '' } = {}) => {
+    try {
+      const qs = new URLSearchParams();
+      if (q) qs.append('q', q);
+      if (pin) qs.append('pin', pin);
+      const res = await fetch(`${API_BASE_URL}/locations/search?${qs.toString()}`);
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: { districts: [], taluks: [], villages: [] }, message: e.message };
+    }
+  },
+
+  getFlowers: async ({ category = '', q = '', stateId = '', districtId = '' } = {}) => {
+    try {
+      const qs = new URLSearchParams();
+      if (category) qs.append('category', category);
+      if (q) qs.append('q', q);
+      if (stateId) qs.append('stateId', stateId);
+      if (districtId) qs.append('districtId', districtId);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await fetch(`${API_BASE_URL}/flowers${suffix}`);
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  getFlowerDetail: async (slug) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/flowers/${encodeURIComponent(slug)}`);
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  getFlowerRecommendations: async (filters = {}) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/flowers/recommendations`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(filters)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, recommendations: [], message: e.message };
+    }
+  },
+
+  compareFlowerVarieties: async (varietyIds = []) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/flowers/compare`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ varietyIds })
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, items: [], message: e.message };
+    }
   }
 };

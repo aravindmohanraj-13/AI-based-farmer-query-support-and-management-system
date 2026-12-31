@@ -15,6 +15,29 @@ import {
   DISEASE_SYMPTOMS,
   DISEASE_TREATMENTS
 } from '../data/flowerCatalog.js';
+import {
+  buildFlowerRecommendations,
+  buildVarietyComparison
+} from '../services/flowerRecommendationService.js';
+
+const loadDataset = async () => {
+  if (isMysqlConnected()) {
+    const pool = getDb();
+    const [crops] = await pool.execute('SELECT * FROM flower_crops');
+    const [varieties] = await pool.execute('SELECT * FROM flower_varieties');
+    const [suitability] = await pool.execute('SELECT * FROM crop_location_suitability');
+    const [nutrients] = await pool.execute('SELECT * FROM crop_nutrient_recommendations');
+    const [sources] = await pool.execute('SELECT * FROM agricultural_sources');
+    return { crops, varieties, suitability, nutrients, sources };
+  }
+  return {
+    crops: FLOWER_CROPS,
+    varieties: FLOWER_VARIETIES,
+    suitability: CROP_LOCATION_SUITABILITY,
+    nutrients: CROP_NUTRIENT_RECOMMENDATIONS,
+    sources: AGRICULTURAL_SOURCES
+  };
+};
 
 const isMysqlConnected = () => {
   const s = getDbStatus();
@@ -44,10 +67,10 @@ export const listFlowers = async (req, res) => {
       }
       if (q) {
         where.push(
-          '(LOWER(fc.common_name_en) LIKE ? OR LOWER(fc.scientific_name) LIKE ? OR LOWER(COALESCE(fc.name_tanglish, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_ta, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_kn, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_te, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_ml, \'\')) LIKE ?)'
+          '(LOWER(fc.common_name_en) LIKE ? OR LOWER(fc.scientific_name) LIKE ? OR LOWER(COALESCE(fc.name_tanglish, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_ta, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_kn, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_te, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_ml, \'\')) LIKE ? OR LOWER(COALESCE(fc.name_hi, \'\')) LIKE ?)'
         );
         const like = `%${q}%`;
-        params.push(like, like, like, like, like, like, like);
+        params.push(like, like, like, like, like, like, like, like);
       }
       let joinSql = '';
       if (stateId || districtId) {
@@ -63,11 +86,18 @@ export const listFlowers = async (req, res) => {
       }
       const sql = `SELECT DISTINCT fc.* FROM flower_crops fc ${joinSql} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY fc.category ASC, fc.common_name_en ASC`;
       const [rows] = await pool.execute(sql, params);
+      const [allVarieties] = await pool.execute('SELECT id, flower_crop_id, variety_name, is_gi_tagged, confidence_level FROM flower_varieties ORDER BY variety_name ASC');
+      const varsByCrop = new Map();
+      for (const v of allVarieties) {
+        if (!varsByCrop.has(v.flower_crop_id)) varsByCrop.set(v.flower_crop_id, []);
+        varsByCrop.get(v.flower_crop_id).push(v);
+      }
       const formatted = rows.map(r => ({
         ...r,
         other_regional_names_json: safeParse(r.other_regional_names_json),
         soil_types_json: safeParse(r.soil_types_json),
-        propagation_methods_json: safeParse(r.propagation_methods_json)
+        propagation_methods_json: safeParse(r.propagation_methods_json),
+        varieties: varsByCrop.get(r.id) || []
       }));
       return res.status(200).json({ success: true, count: formatted.length, data: formatted });
     }
@@ -89,7 +119,13 @@ export const listFlowers = async (req, res) => {
       );
       items = items.filter(c => allowedCropIds.has(c.id));
     }
-    return res.status(200).json({ success: true, count: items.length, data: items });
+    const enriched = items.map(c => ({
+      ...c,
+      varieties: FLOWER_VARIETIES
+        .filter(v => v.flower_crop_id === c.id)
+        .map(v => ({ id: v.id, flower_crop_id: v.flower_crop_id, variety_name: v.variety_name, is_gi_tagged: v.is_gi_tagged, confidence_level: v.confidence_level }))
+    }));
+    return res.status(200).json({ success: true, count: enriched.length, data: enriched });
   } catch (error) {
     console.error('listFlowers error:', error.message);
     return res.status(500).json({ success: false, message: 'Unable to load flower catalog.' });
@@ -171,5 +207,41 @@ export const listAgriculturalSources = async (req, res) => {
   } catch (error) {
     console.error('listAgriculturalSources error:', error.message);
     return res.status(500).json({ success: false, message: 'Unable to load agricultural sources.' });
+  }
+};
+
+export const recommendFlowers = async (req, res) => {
+  try {
+    const dataset = await loadDataset();
+    const result = buildFlowerRecommendations(req.body || {}, dataset);
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    console.error('recommendFlowers error:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to compute flower recommendations.' });
+  }
+};
+
+export const compareFlowerVarieties = async (req, res) => {
+  try {
+    const { varietyIds } = req.body || {};
+    if (!Array.isArray(varietyIds) || varietyIds.length < 2 || varietyIds.length > 4) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select between 2 and 4 flower varieties to compare.'
+      });
+    }
+    const dataset = await loadDataset();
+    const result = buildVarietyComparison(varietyIds, dataset);
+    if (result.items.length < 2) {
+      return res.status(404).json({
+        success: false,
+        message: 'At least 2 matching flower varieties are required for comparison.',
+        notFound: result.notFound
+      });
+    }
+    return res.status(200).json({ success: true, count: result.items.length, ...result });
+  } catch (error) {
+    console.error('compareFlowerVarieties error:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to compare flower varieties.' });
   }
 };
