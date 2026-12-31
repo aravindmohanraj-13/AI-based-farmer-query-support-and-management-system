@@ -105,6 +105,9 @@ export function calculateFertilizerPlan({
   ];
 
   const parsedPh = soilPh !== null && soilPh !== undefined && soilPh !== '' ? Number(soilPh) : null;
+  if (parsedPh !== null && (!Number.isFinite(parsedPh) || parsedPh < 3 || parsedPh > 10)) {
+    throw new Error('Soil pH must be a number between 3.0 and 10.0.');
+  }
   if (Number.isFinite(parsedPh) && crop.soil_ph_min !== null && crop.soil_ph_max !== null) {
     if (parsedPh < Number(crop.soil_ph_min) || parsedPh > Number(crop.soil_ph_max)) {
       assumptions.push(`Soil pH ${parsedPh} is outside the documented range (${crop.soil_ph_min}–${crop.soil_ph_max}); lime/gypsum/organic amendments require soil test confirmation.`);

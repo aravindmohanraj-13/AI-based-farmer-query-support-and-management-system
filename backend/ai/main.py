@@ -260,8 +260,13 @@ def check_image_quality():
     if len(image_base64) > 6 * 1024 * 1024:
       return jsonify({"success": False, "quality": "Invalid", "warnings": ["Image exceeds maximum allowed size."]}), 413
 
-    raw_bytes = base64.b64decode(image_base64)
-    img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    raw_bytes = base64.b64decode(image_base64, validate=True)
+    if len(raw_bytes) < 100:
+      return jsonify({"success": False, "quality": "Invalid", "warnings": ["Uploaded image is empty or corrupted."]}), 400
+    img = Image.open(io.BytesIO(raw_bytes))
+    if (img.format or "").upper() not in ("JPEG", "PNG", "WEBP"):
+      return jsonify({"success": False, "quality": "Invalid", "warnings": ["Unsupported image format. Please use JPEG, PNG, or WebP."]}), 400
+    img = img.convert("RGB")
     width, height = img.size
 
     # Downsample for fast edge/brightness inspection on Render Free CPU

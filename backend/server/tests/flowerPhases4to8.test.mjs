@@ -429,5 +429,92 @@ await run('14. plantIntelRoutes restricts access to farmer/expert/admin (blocks 
   assert.match(src, /router\.use\(protect,\s*authorize\('farmer',\s*'expert',\s*'admin'\)\)/);
 });
 
+// 15. Image magic-bytes check blocks spoofed MIME headers
+await run('15. validateAndNormalizePhotos rejects spoofed magic bytes (HTML/JS disguised as JPEG/PNG/WebP)', () => {
+  const fakeJpeg = 'data:image/jpeg;base64,' + Buffer.from('<html><script>alert(1)</script>'.repeat(10)).toString('base64');
+  assert.equal(validateAndNormalizePhotos([{ part: 'flower', dataUrl: fakeJpeg }]).valid, false);
+  const fakePng = 'data:image/png;base64,' + Buffer.from('NOT_A_PNG_FILE_CONTENT_PADDING_'.repeat(10)).toString('base64');
+  assert.equal(validateAndNormalizePhotos([{ part: 'leaf', dataUrl: fakePng }]).valid, false);
+  const fakeWebp = 'data:image/webp;base64,' + Buffer.from('RIFFxxxxNOTW'.repeat(20)).toString('base64');
+  assert.equal(validateAndNormalizePhotos([{ part: 'stem', dataUrl: fakeWebp }]).valid, false);
+});
+
+// 16. Fertilizer math edge cases: per_acre scaling and soilPh range rejection
+await run('16. Fertilizer calculator handles per_acre scaling and rejects invalid soilPh', () => {
+  const sampleCrop = FLOWER_CROPS[0];
+  const src = AGRICULTURAL_SOURCES[0];
+  const perAcre = calculateFertilizerPlan({
+    areaValue: 100, areaUnit: 'cents', crop: sampleCrop,
+    nutrientRecommendation: { basis_unit: 'per_acre', n_kg: 40, p2o5_kg: 20, k2o_kg: 30, crop_age_stage: 'Annual' },
+    source: src, soilPh: 6.5, soilTestProvided: true
+  });
+  assert.equal(perAcre.area.acres, 1);
+  assert.equal(perAcre.nutrientBreakdown.totalElementalKg.nKg, 40);
+  assert.ok(Math.abs(perAcre.commercialEquivalents.ureaKg - 40 / 0.46) < 0.05);
+  assert.ok(Math.abs(perAcre.commercialEquivalents.sspKg - 20 / 0.16) < 0.05);
+  assert.ok(Math.abs(perAcre.commercialEquivalents.mopKg - 30 / 0.60) < 0.05);
+
+  assert.throws(() => calculateFertilizerPlan({ areaValue: 1, areaUnit: 'acres', crop: sampleCrop, soilPh: 1.5 }));
+  assert.throws(() => calculateFertilizerPlan({ areaValue: 1, areaUnit: 'acres', crop: sampleCrop, soilPh: 12.0 }));
+});
+
+// 17. End-to-end identifyPlant & diagnosePlantHealth service integration with mocked Gemini provider
+await run('17. identifyPlant and diagnosePlantHealth integrate cleanly with mocked provider and skip failing Python check', async () => {
+  const { identifyPlant } = await import('../services/plantIntel/plantIdService.js');
+  const { diagnosePlantHealth } = await import('../services/plantIntel/diseaseDiagnosisService.js');
+  const jasmine = FLOWER_CROPS.find(c => c.slug.includes('jasmine')) || FLOWER_CROPS[0];
+
+  const mockProvider = {
+    name: 'Gemini',
+    isAvailable: () => true,
+    getModel: () => 'gemini-3.5-flash-lite',
+    identifyPlantImages: async () => ({
+      flowerName: jasmine.common_name_en,
+      scientificName: jasmine.scientific_name,
+      speciesConfidence: 62,
+      varietyDistinguishable: true,
+      varietyGuess: 'Madurai Malli',
+      varietyConfidence: 88,
+      explanation: 'Mocked low-confidence test response.',
+      diagnostics: { provider: 'Gemini', model: 'gemini-3.5-flash-lite' }
+    }),
+    diagnosePlantImages: async () => ({
+      possibleProblem: 'Leaf Spot',
+      issueType: 'fungal',
+      confidence: 68,
+      severity: 'Moderate',
+      observedSymptoms: ['Brown circular spots'],
+      treatmentOptions: [{ type: 'cultural', summary: 'Remove fallen infected leaves' }],
+      diagnostics: { provider: 'Gemini', model: 'gemini-3.5-flash-lite' }
+    })
+  };
+
+  const idRes = await identifyPlant({
+    photos: [{ part: 'flower', dataUrl: TINY_JPEG_DATA_URL }],
+    language: 'en',
+    catalogCrops: FLOWER_CROPS,
+    catalogVarieties: FLOWER_VARIETIES,
+    providerOverride: mockProvider,
+    qualityCheckFn: async () => ({ checked: false, warnings: [] })
+  });
+  assert.equal(idRes.needsMorePhotos, true, 'Species confidence 62% must request more photos');
+  assert.ok(idRes.matchedCrop?.slug, 'Should cross-match catalog crop');
+  assert.equal(idRes.modelUsed, 'gemini-3.5-flash-lite');
+
+  const dgRes = await diagnosePlantHealth({
+    photos: [{ part: 'leaf', dataUrl: TINY_JPEG_DATA_URL }],
+    plantName: jasmine.common_name_en,
+    answers: { startedWhen: '3 days ago' },
+    language: 'en',
+    catalogDiseases: PLANT_DISEASE_CATALOG,
+    catalogTreatments: DISEASE_TREATMENTS,
+    providerOverride: mockProvider,
+    qualityCheckFn: async () => ({ checked: false, warnings: [] })
+  });
+  assert.equal(dgRes.isConfirmedDiagnosis, false);
+  assert.equal(dgRes.farmerAnswersProvided.startedWhen, '3 days ago');
+  assert.equal(dgRes.modelUsed, 'gemini-3.5-flash-lite');
+});
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed\n`);
 if (failed > 0) process.exit(1);

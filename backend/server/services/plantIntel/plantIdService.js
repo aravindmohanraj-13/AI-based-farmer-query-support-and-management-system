@@ -58,6 +58,24 @@ export function validateAndNormalizePhotos(rawPhotos = []) {
       return { valid: false, error: `Photo ${i + 1} exceeds the 4 MB size limit after compression.` };
     }
 
+    // Verify actual decoded file magic bytes (never trust data-URL MIME header alone)
+    const headerBuf = Buffer.from(cleanBase64.slice(0, 24), 'base64');
+    const isJpegMagic = headerBuf.length >= 3 && headerBuf[0] === 0xff && headerBuf[1] === 0xd8 && headerBuf[2] === 0xff;
+    const isPngMagic = headerBuf.length >= 8 &&
+      headerBuf[0] === 0x89 && headerBuf[1] === 0x50 && headerBuf[2] === 0x4e && headerBuf[3] === 0x47 &&
+      headerBuf[4] === 0x0d && headerBuf[5] === 0x0a && headerBuf[6] === 0x1a && headerBuf[7] === 0x0a;
+    const isWebpMagic = headerBuf.length >= 12 &&
+      headerBuf.slice(0, 4).toString('ascii') === 'RIFF' &&
+      headerBuf.slice(8, 12).toString('ascii') === 'WEBP';
+
+    if (
+      (mimeType === 'image/jpeg' && !isJpegMagic) ||
+      (mimeType === 'image/png' && !isPngMagic) ||
+      (mimeType === 'image/webp' && !isWebpMagic)
+    ) {
+      return { valid: false, error: `Photo ${i + 1} content does not match its declared ${mimeType} format.` };
+    }
+
     normalized.push({
       part,
       mimeType,
