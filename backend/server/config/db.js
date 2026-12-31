@@ -3,6 +3,8 @@ import dotenv from 'dotenv';
 import { localDb } from './localDb.js';
 import { defaultGovernmentSchemes } from '../data/defaultSchemes.js';
 import { defaultSeeds } from '../data/defaultSeeds.js';
+import { runVersionedMigrations } from './migrations.js';
+import { seedFlowerIntelligence } from '../services/flowerIntelligenceSeed.js';
 
 dotenv.config();
 
@@ -94,6 +96,14 @@ export const connectDB = async () => {
 
     // 3. Initialize Tables
     await initializeTables();
+
+    // 4. Run non-destructive versioned SQL migrations (002+) and idempotent reference seeding
+    try {
+      await runVersionedMigrations(pool);
+      await seedFlowerIntelligence(pool);
+    } catch (migErr) {
+      console.warn('⚠️ Versioned migration / Flower Intelligence seed note:', migErr.message);
+    }
 
   } catch (error) {
     lastDbError = error.message;
