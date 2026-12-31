@@ -1,81 +1,274 @@
 /**
  * GeminiProvider.js
- * Production-Ready Google Gemini Provider supporting gemini-1.5-flash & multimodal.
+ * Production-Ready Google Gemini Provider (supports Free Tier via Google AI Studio).
+ * Sends GEMINI_API_KEY via the `x-goog-api-key` header (never in URL query params).
+ * Reuses AgriSaarthi's general-purpose multilingual system instructions and safety rules.
  */
 
-import axios from 'axios';
 import { AIProvider } from './AIProvider.js';
-import { formatFarmerContext } from './OpenAIProvider.js';
+import { AGRISAARTHI_SYSTEM_INSTRUCTIONS, formatFarmerContext } from './OpenAIProvider.js';
 import { postWithRetry } from '../../utils/httpRetry.js';
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const RETIRED_GEMINI_MODELS = new Set([
+  'gemini-1.0-pro',
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-001',
+  'gemini-2.0-flash-lite'
+]);
+
+function stripWrappingQuotes(value = '') {
+  const s = String(value || '').trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).trim();
+  }
+  return s;
+}
 
 export class GeminiProvider extends AIProvider {
   constructor() {
     super('Gemini');
-    this.apiKey = process.env.GEMINI_API_KEY || '';
-    this.model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-  }
-
-  isAvailable() {
-    const key = (process.env.GEMINI_API_KEY || this.apiKey || '').trim();
-    return Boolean(key && !key.startsWith('YOUR_') && !key.startsWith('gemini-placeholder'));
+    this.apiKey = '';
+    this.model = DEFAULT_GEMINI_MODEL;
   }
 
   getApiKey() {
-    return (process.env.GEMINI_API_KEY || this.apiKey || '').trim();
+    return stripWrappingQuotes(process.env.GEMINI_API_KEY || this.apiKey || '');
+  }
+
+  isAvailable() {
+    const key = this.getApiKey();
+    return Boolean(key && !key.startsWith('YOUR_') && !key.startsWith('gemini-placeholder') && key.length >= 20);
   }
 
   getModel() {
-    return process.env.GEMINI_MODEL || this.model || 'gemini-2.0-flash';
+    const configured = stripWrappingQuotes(process.env.GEMINI_MODEL || this.model || DEFAULT_GEMINI_MODEL);
+    if (!configured) return DEFAULT_GEMINI_MODEL;
+    if (RETIRED_GEMINI_MODELS.has(configured.toLowerCase())) {
+      return DEFAULT_GEMINI_MODEL;
+    }
+    return configured;
+  }
+
+  handleGeminiError(error) {
+    if (
+      error?.code === 'AI_NOT_CONFIGURED' ||
+      error?.code === 'AI_AUTHENTICATION_ERROR' ||
+      error?.code === 'AI_QUOTA_EXCEEDED' ||
+      error?.code === 'AI_RATE_LIMITED' ||
+      error?.code === 'AI_INVALID_REQUEST'
+    ) {
+      return error;
+    }
+
+    const status = error?.response?.status;
+    const apiErr = error?.response?.data?.error || {};
+    const apiStatus = String(apiErr?.status || '').toUpperCase();
+    const rawMsg = String(apiErr?.message || error?.message || '').toLowerCase();
+
+    if (
+      status === 401 ||
+      status === 403 ||
+      apiStatus === 'UNAUTHENTICATED' ||
+      apiStatus === 'PERMISSION_DENIED' ||
+      rawMsg.includes('api key not valid') ||
+      rawMsg.includes('invalid api key')
+    ) {
+      const err = new Error('AI assistant authentication failed. Please contact the administrator.');
+      err.code = 'AI_AUTHENTICATION_ERROR';
+      return err;
+    }
+
+    if (status === 429 || apiStatus === 'RESOURCE_EXHAUSTED') {
+      if (rawMsg.includes('quota') && rawMsg.includes('billing')) {
+        const err = new Error('AI Advisory Temporarily Unavailable. Our AI advisory service has reached its usage limit. Please try again later.');
+        err.code = 'AI_QUOTA_EXCEEDED';
+        return err;
+      }
+      if (rawMsg.includes('daily') || rawMsg.includes('exceeded your current quota')) {
+        const err = new Error('AI Advisory Temporarily Unavailable. Our AI advisory service has reached its usage limit. Please try again later.');
+        err.code = 'AI_QUOTA_EXCEEDED';
+        return err;
+      }
+      const err = new Error('Too many AI requests right now. Please wait a moment and try again.');
+      err.code = 'AI_RATE_LIMITED';
+      return err;
+    }
+
+    if (status === 404 || apiStatus === 'NOT_FOUND') {
+      const err = new Error('The configured AI model is unavailable. Please contact the administrator.');
+      err.code = 'AI_SERVICE_UNAVAILABLE';
+      return err;
+    }
+
+    if (status === 400 || apiStatus === 'INVALID_ARGUMENT') {
+      const err = new Error('Unable to process that request. Please rephrase your question and try again.');
+      err.code = 'AI_INVALID_REQUEST';
+      return err;
+    }
+
+    if (error?.code === 'ECONNABORTED' || rawMsg.includes('timeout')) {
+      const err = new Error('The AI assistant took too long to respond. Please try again.');
+      err.code = 'AI_SERVICE_UNAVAILABLE';
+      return err;
+    }
+
+    const err = new Error('AI assistant is temporarily unavailable. Please try again later.');
+    err.code = 'AI_SERVICE_UNAVAILABLE';
+    return err;
+  }
+
+  buildContents({ userText, conversationHistory = [], farmerContext = {}, retrievedDocs = [], inlineImage = null }) {
+    const contents = [];
+
+    const recentHistory = Array.isArray(conversationHistory) ? conversationHistory.slice(-10) : [];
+    for (const msg of recentHistory) {
+      if (!msg || typeof msg.content !== 'string' || !msg.content.trim()) continue;
+      contents.push({
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: msg.content.trim().slice(0, 2000) }]
+      });
+    }
+
+    const ctx = formatFarmerContext(farmerContext);
+    const contextLines = [];
+    if (ctx.crop) contextLines.push(`Primary crop: ${ctx.crop}`);
+    if (ctx.location) contextLines.push(`Location: ${ctx.location}`);
+    if (ctx.soil) contextLines.push(`Soil type: ${ctx.soil}`);
+    if (ctx.irrigation) contextLines.push(`Irrigation: ${ctx.irrigation}`);
+    if (ctx.farmSize) contextLines.push(`Farm size: ${ctx.farmSize}`);
+
+    const docsText = Array.isArray(retrievedDocs) && retrievedDocs.length > 0
+      ? retrievedDocs
+          .map((d, i) => `[Reference ${i + 1}] Crop: ${d.crop || 'General'} | Problem: ${d.problem || ''} | Solution: ${d.solution || ''} | Prevention: ${d.prevention || ''}`)
+          .join('\n')
+      : '';
+
+    const parts = [];
+    if (contextLines.length > 0) {
+      parts.push(`Farmer profile context (use only if relevant):\n${contextLines.join('\n')}`);
+    }
+    if (docsText) {
+      parts.push(`Optional knowledge base reference (do not copy verbatim; verify relevance):\n${docsText}`);
+    }
+    parts.push(`Farmer question:\n${userText}`);
+
+    const userParts = [{ text: parts.join('\n\n') }];
+    if (inlineImage?.data && inlineImage?.mimeType) {
+      userParts.push({
+        inline_data: {
+          mime_type: inlineImage.mimeType,
+          data: inlineImage.data
+        }
+      });
+    }
+
+    contents.push({ role: 'user', parts: userParts });
+    return contents;
+  }
+
+  async callGenerateContent({ contents, systemPrompt, temperature = 0.35, maxTokens = 2048, responseMimeType, timeout = 25000, model }) {
+    const apiKey = this.getApiKey();
+    if (!this.isAvailable() || !apiKey) {
+      const err = new Error('AI assistant is temporarily unavailable.');
+      err.code = 'AI_NOT_CONFIGURED';
+      throw err;
+    }
+
+    const activeModel = model || this.getModel();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent`;
+    const startTime = Date.now();
+
+    const body = {
+      contents,
+      generationConfig: {
+        temperature,
+        maxOutputTokens: maxTokens
+      }
+    };
+
+    if (systemPrompt) {
+      body.system_instruction = { parts: [{ text: systemPrompt }] };
+    }
+    if (responseMimeType) {
+      body.generationConfig.responseMimeType = responseMimeType;
+    }
+
+    try {
+      const response = await postWithRetry(
+        url,
+        body,
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          timeout
+        }
+      );
+
+      const duration = Date.now() - startTime;
+      const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      console.log(`[GeminiProvider] generateContent ok | model=${activeModel} | durationMs=${duration}`);
+      return content;
+    } catch (error) {
+      const status = error?.response?.status || 'n/a';
+      const apiStatus = error?.response?.data?.error?.status || error?.code || 'n/a';
+      console.error(`[GeminiProvider] generateContent error | model=${activeModel} | status=${status} | code=${apiStatus}`);
+      throw this.handleGeminiError(error);
+    }
   }
 
   async generateText(prompt, options = {}) {
-    if (!this.isAvailable()) throw new Error('Gemini API key not configured');
-
-    const model = options.model || this.getModel();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.getApiKey()}`;
-    const startTime = Date.now();
-
-    const response = await postWithRetry(
-      url,
-      {
-        contents: [
-          {
-            parts: [{ text: (options.systemPrompt ? `${options.systemPrompt}\n\n` : '') + prompt }]
-          }
-        ],
-        generationConfig: {
-          temperature: options.temperature !== undefined ? options.temperature : 0.2,
-          maxOutputTokens: options.maxTokens || 8192,
-          responseMimeType: options.responseMimeType || undefined
-        }
-      },
-      {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: options.timeout || 20000
-      }
-    );
-
-    const duration = Date.now() - startTime;
-    const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    console.log(`[GeminiProvider] Generated text (${duration}ms)`);
-    return content;
+    const contents = Array.isArray(prompt)
+      ? prompt
+      : [{ role: 'user', parts: [{ text: String(prompt || '') }] }];
+    return this.callGenerateContent({
+      contents,
+      systemPrompt: options.systemPrompt || AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+      temperature: options.temperature !== undefined ? options.temperature : 0.35,
+      maxTokens: options.maxTokens || 2048,
+      responseMimeType: options.responseMimeType,
+      timeout: options.timeout || 25000,
+      model: options.model
+    });
   }
 
   async generateJSON(prompt, options = {}) {
-    const systemPrompt = (options.systemPrompt || '') + '\nRespond ONLY with valid JSON. Do not include markdown codeblocks or extra commentary.';
-    const text = await this.generateText(prompt, { ...options, systemPrompt, temperature: 0.1, responseMimeType: 'application/json' });
+    const systemPrompt = `${options.systemPrompt || AGRISAARTHI_SYSTEM_INSTRUCTIONS}\n\nReturn ONLY a single valid JSON object. Do not wrap in markdown code fences or add commentary outside the JSON.`;
+    const text = await this.generateText(prompt, {
+      ...options,
+      systemPrompt,
+      temperature: options.temperature !== undefined ? options.temperature : 0.2,
+      responseMimeType: 'application/json'
+    });
     try {
-      const cleaned = text.replace(/```json/gi, '').replace(/```/gi, '').trim();
+      const cleaned = String(text || '').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
       return JSON.parse(cleaned);
     } catch (e) {
-      console.warn('[GeminiProvider] JSON parse fallback on raw output:', e.message);
+      console.warn('[GeminiProvider] JSON parse fallback:', e.message);
       return null;
     }
   }
 
   async classifyQuery(query, options = {}) {
-    const prompt = `Classify this farmer query into domain, category, intent, complexity, and confidence (0.0 to 1.0).
-Query: "${query}"
+    const cleanQuery = String(query || '').trim();
+    if (!cleanQuery) {
+      return {
+        domain: 'AGRICULTURE',
+        category: 'GENERAL_AGRICULTURE',
+        specialization: 'General Agriculture',
+        intent: 'Agricultural Advice',
+        complexity: 'LOW',
+        confidence: 0.85,
+        requiresExpert: false
+      };
+    }
+
+    const prompt = `Classify this farmer query (supports English, Tamil, Tanglish, Malayalam, Telugu, Hindi, Kannada) into domain, category, intent, complexity, and confidence (0.0 to 1.0).
+Query: "${cleanQuery}"
 
 Categories: CROP_DISEASE, CROP_SELECTION, FERTILIZER, IRRIGATION, WEATHER, MARKET, PEST_CONTROL, GOVERNMENT_SCHEME, FARM_MANAGEMENT, GENERAL_AGRICULTURE, IMAGE_DIAGNOSIS, EXPERT_REQUEST, OTHER.
 
@@ -90,7 +283,7 @@ Return JSON:
   "requiresExpert": false
 }`;
 
-    const json = await this.generateJSON(prompt, { systemPrompt: 'You are an agricultural classifier.' });
+    const json = await this.generateJSON(prompt, { systemPrompt: 'You are an agricultural classifier.', maxTokens: 400 });
     if (json && json.category) return json;
 
     return {
@@ -105,70 +298,67 @@ Return JSON:
   }
 
   async analyzeImage(image, options = {}) {
-    if (!this.isAvailable()) throw new Error('Gemini API key not configured');
+    if (!image) {
+      const err = new Error('Image data is required for plant analysis.');
+      err.code = 'AI_INVALID_REQUEST';
+      throw err;
+    }
 
     let base64Data = image;
     let mimeType = 'image/jpeg';
     if (base64Data.includes('base64,')) {
-      const match = base64Data.match(/^data:(image\/\w+);base64,/);
+      const match = base64Data.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
       if (match) mimeType = match[1];
       base64Data = base64Data.split('base64,')[1];
     }
 
     const language = options.language || 'en';
-    const prompt = `Analyze this plant leaf/crop image. Respond in language code: ${language}.
+    const contextCrop = options.context?.primaryCrop ? `Farmer's primary crop context: ${options.context.primaryCrop}.` : '';
+    const prompt = `Analyze this plant leaf/crop image carefully. ${contextCrop}
+Respond in language code: ${language}.
+Never invent guaranteed chemical dosages; include safety precautions and advise consulting a local agricultural expert for confirmation.
 Return ONLY a valid JSON object matching this schema:
 {
-  "crop": "Crop Name",
+  "crop": "Crop Name or Unknown",
   "observedSymptoms": ["symptom 1", "symptom 2"],
   "possibleConditions": ["Possible Condition 1"],
-  "confidence": 88,
+  "confidence": 85,
   "severity": "Low" | "Medium" | "High" | "Critical",
-  "recommendations": ["Actionable IPM remedy 1"],
+  "recommendations": ["Actionable IPM remedy with safety precautions"],
   "preventiveMeasures": ["Prevention step 1"],
   "expertRequired": false
 }`;
 
-    const model = this.getModel();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.getApiKey()}`;
+    const contents = this.buildContents({
+      userText: prompt,
+      conversationHistory: options.conversationHistory || [],
+      farmerContext: options.context || {},
+      inlineImage: { mimeType, data: base64Data }
+    });
 
-    const response = await postWithRetry(
-      url,
-      {
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: mimeType, data: base64Data } }
-            ]
-          }
-        ]
-      },
-      {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: 25000
-      }
-    );
+    const parsed = await this.generateJSON(contents, {
+      systemPrompt: AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+      temperature: 0.2,
+      maxTokens: 1200,
+      timeout: 30000
+    });
 
-    const raw = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    try {
-      const cleaned = raw.replace(/```json/gi, '').replace(/```/gi, '').trim();
-      return JSON.parse(cleaned);
-    } catch (e) {
+    if (parsed) {
       return {
-        crop: options.context?.primaryCrop || 'Crop',
-        observedSymptoms: ['Visual symptoms observed on foliage'],
-        possibleConditions: ['Possible foliar infection or nutrient stress'],
-        confidence: 75,
-        severity: 'Medium',
-        recommendations: ['Inspect foliage closely and apply mild bio-control agent'],
-        preventiveMeasures: ['Ensure optimal spacing and moisture management'],
-        expertRequired: false
+        ...parsed,
+        diagnostics: {
+          provider: 'Gemini',
+          model: this.getModel()
+        }
       };
     }
+
+    const err = new Error('Unable to analyze the image right now. Please try uploading a clearer photo.');
+    err.code = 'AI_SERVICE_UNAVAILABLE';
+    throw err;
   }
 
-  async translateText(text, targetLanguage, options = {}) {
+  async translateText(text, targetLanguage) {
     const langNames = {
       en: 'English',
       ta: 'Tamil',
@@ -178,11 +368,10 @@ Return ONLY a valid JSON object matching this schema:
       kn: 'Kannada'
     };
     const targetName = langNames[targetLanguage] || targetLanguage;
-    const prompt = `Translate this agricultural text into ${targetName}:
-"${text}"
-Return ONLY the translated text:`;
-
-    return this.generateText(prompt, { temperature: 0.1 });
+    return this.generateText(
+      `Translate the following agricultural text accurately and simply into ${targetName}. Return ONLY the translated text:\n\n${text}`,
+      { systemPrompt: 'You are a translator for agricultural advisory text. Preserve all safety warnings accurately.', temperature: 0.1 }
+    );
   }
 
   async generateExpertBrief(farmerData = {}, queryData = {}, aiAnalysis = '') {
@@ -203,7 +392,7 @@ Return JSON:
   "questionsForExpert": ["Question for expert"]
 }`;
 
-    const json = await this.generateJSON(prompt);
+    const json = await this.generateJSON(prompt, { maxTokens: 600 });
     if (json && json.summary) return json;
 
     return {
@@ -219,114 +408,98 @@ Return JSON:
   }
 
   async generateStructuredAdvisory({ query, language = 'en', farmerContext = {}, retrievedDocs = [], conversationHistory = [] }) {
-    const formattedCtx = formatFarmerContext(farmerContext);
-    
-    const docsText = retrievedDocs.length > 0
-      ? retrievedDocs.map((d, i) => `[Knowledge Base Item ${i+1}] Crop: ${d.crop || 'All'} | Problem: ${d.problem || ''} | Solution: ${d.solution || ''} | Prevention: ${d.prevention || ''}`).join('\n')
-      : 'No specific knowledge base item matched.';
-
-    const langMap = {
-      en: 'English (en)',
-      ml: 'Malayalam (ml)',
-      ta: 'Tamil (ta)',
-      te: 'Telugu (te)',
-      hi: 'Hindi (hi)',
-      kn: 'Kannada (kn)'
-    };
-    const targetLang = langMap[language] || 'English (en)';
-
-    const systemPrompt = `You are AgriSaarthi AI — Agricultural Advisory Assistant.
-
-EVIDENCE-BASED ADVISORY RULES:
-1. Answer the farmer's EXACT question directly. Do not switch topics.
-2. CROP RULE: Identify a crop ONLY if the farmer explicitly mentioned it in their question or if specified in crop context. If no crop is specified, set "crop": null or "Not specified". NEVER guess or hallucinate a crop (e.g. do NOT invent "Banana" for general compost prep).
-3. REASON/SOIL RULE: Do NOT invent unreported soil deficiencies (e.g. do NOT say "Soil organic carbon depletion" or "Acidic soil" unless reported by farmer). For general questions, explain the inquiry objective (e.g., "The farmer requested instructions for preparing organic fertilizer/compost at home").
-4. TREATMENT RULE: Answer the exact question. Do NOT add 3% Panchagavya, Jeevamrutha, or chemical dosages unless explicitly requested by the farmer.
-5. Classify complexity: Simple (routine questions, compost prep, watering), Medium (mild symptoms on single crop), Complex (widespread dying, severe unknown symptoms, multi-acre wilting).
-6. Calibrate confidence score: High (0.85-0.98), Medium (0.60-0.84), Low (<0.60).
-7. Set expertRequired = true if complexity is Complex OR confidence < 0.75.
-8. Respond in language: ${targetLang}.
-9. DYNAMIC SYNTHESIS RULE: Do NOT repeat mock or canned database templates verbatim. Always write a fresh, unique, personalized, and exact answer to the user's query, using the Knowledge Context only as general reference info.
-10. Return ONLY valid JSON matching this exact schema:
-{
-  "domain": "One of: Fertilizer, Pest Control, Disease Control, Crop Management, Soil Management, Irrigation, Weather, Crop Recommendation, Market, Government Schemes, General Agriculture",
-  "complexity": "One of: Simple, Medium, Complex",
-  "confidence": 0.90,
-  "crop": "Crop name if specified by farmer, otherwise null",
-  "problem": "Summary of the farmer's question",
-  "reason": "Accurate explanation without inventing unreported soil deficiencies",
-  "solution": "Direct practical step-by-step answer to the farmer's question",
-  "steps": ["Step 1", "Step 2", "Step 3"],
-  "prevention": "Useful follow-up advice or null",
-  "expertRequired": false,
-  "answer": "Complete farmer-friendly answer in requested language"
-}`;
-
-    let historyText = '';
-    if (conversationHistory && conversationHistory.length > 0) {
-      historyText = conversationHistory.map(msg => `${msg.role === 'user' ? 'Farmer' : 'Assistant'}: ${msg.content}`).join('\n') + '\n\n';
+    const cleanQuery = String(query || '').trim();
+    if (!cleanQuery) {
+      const err = new Error('Please enter your agricultural question.');
+      err.code = 'AI_INVALID_REQUEST';
+      throw err;
     }
 
-    const userPrompt = `${historyText}Farmer Query: "${query}"\nLanguage: ${language}\nKnowledge Context:\n${docsText}`;
+    const contents = this.buildContents({
+      userText: cleanQuery,
+      conversationHistory,
+      farmerContext,
+      retrievedDocs
+    });
 
-    const json = await this.generateJSON(userPrompt, { systemPrompt });
-    if (json && json.solution) return json;
+    const structuredInstructions = `${AGRISAARTHI_SYSTEM_INSTRUCTIONS}
+
+Language hint from UI (override whenever the farmer's own message uses a different language such as Tamil script or Tanglish): ${language}
+
+Respond ONLY with a valid JSON object matching this exact schema:
+{
+  "domain": "Short topic label (e.g., Crop Cultivation, Soil Management, Plant Disease, Pest Control, Fertilizer, Irrigation, Seeds, Harvesting & Storage, Organic Farming, Livestock & Dairy, Agricultural Machinery, Government Schemes, Market Prices, Weather & Climate, General Agriculture, or Off-Topic)",
+  "complexity": "Simple | Medium | Complex",
+  "confidence": 0.85,
+  "crop": "Crop name ONLY if mentioned by the farmer, otherwise null",
+  "problem": "Short 1-line summary of the farmer's question",
+  "reason": "Brief context or underlying cause (do not invent unreported farm facts)",
+  "solution": "Complete, practical, step-by-step farmer-friendly answer in the farmer's own language (Tamil script, Tanglish, English, Hindi, Telugu, Kannada, Malayalam, etc.). Include safety precautions for chemicals, state what cannot be verified live, and include 1-3 follow-up questions if details are missing.",
+  "steps": ["Clear actionable step 1", "Clear actionable step 2"],
+  "prevention": "Preventive or best-practice advice, or null if not applicable",
+  "expertRequired": false,
+  "answer": "Same complete helpful answer as solution, written naturally in the farmer's language"
+}`;
+
+    const json = await this.generateJSON(contents, {
+      systemPrompt: structuredInstructions,
+      temperature: 0.35,
+      maxTokens: 2048
+    });
+
+    if (json && (json.answer || json.solution)) {
+      const finalAnswer = String(json.answer || json.solution).trim();
+      return {
+        domain: json.domain || 'General Agriculture',
+        complexity: ['Simple', 'Medium', 'Complex'].includes(json.complexity) ? json.complexity : 'Simple',
+        confidence: typeof json.confidence === 'number' ? json.confidence : 0.85,
+        crop: json.crop || null,
+        problem: json.problem || cleanQuery,
+        reason: json.reason || 'Farmer agricultural inquiry',
+        solution: String(json.solution || finalAnswer).trim(),
+        steps: Array.isArray(json.steps) ? json.steps : [],
+        prevention: json.prevention || null,
+        expertRequired: Boolean(json.expertRequired),
+        answer: finalAnswer
+      };
+    }
+
+    // Safe Gemini text fallback (keeps full system instructions + conversation context)
+    const directAnswer = (await this.generateText(contents, {
+      systemPrompt: AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+      temperature: 0.4,
+      maxTokens: 1500
+    })).trim();
+
+    if (!directAnswer) {
+      const err = new Error('AI assistant could not generate a response. Please try again.');
+      err.code = 'AI_SERVICE_UNAVAILABLE';
+      throw err;
+    }
 
     return {
       domain: 'General Agriculture',
       complexity: 'Simple',
-      confidence: 0.88,
-      crop: formattedCtx.crop || null,
-      problem: query,
-      reason: 'Agricultural inquiry',
-      solution: await this.generateText(`Answer this farmer question practical step-by-step: "${query}"`, { temperature: 0.2 }),
-      steps: ['Follow standard agronomic practices'],
+      confidence: 0.85,
+      crop: null,
+      problem: cleanQuery,
+      reason: 'Farmer agricultural inquiry',
+      solution: directAnswer,
+      steps: [],
       prevention: null,
       expertRequired: false,
-      answer: 'Follow standard agronomic guidelines.'
+      answer: directAnswer
     };
   }
 
   async generateRAGAnswer(query, retrievedDocs = [], farmerContext = {}, options = {}) {
-    const docsText = retrievedDocs.map((d, i) => `[Doc ${i + 1}] Crop: ${d.crop || 'All'} | Problem: ${d.problem || ''} | Solution: ${d.solution || ''} | Prevention: ${d.prevention || ''}`).join('\n');
-
-    const prompt = `Answer the farmer's question using the retrieved agricultural documents.
-Farmer: Location: ${farmerContext.district || 'General'}, Crop: ${farmerContext.primaryCrop || 'N/A'}.
-
-Retrieved Knowledge:
-${docsText}
-
-Question: "${query}"
-Language: ${options.language || 'en'}
-
-Return JSON:
-{
-  "answer": "Detailed answer in requested language",
-  "category": "CROP_DISEASE" | "FERTILIZER" | "IRRIGATION" | "PEST_CONTROL" | "GENERAL_AGRICULTURE",
-  "confidence": 0.90,
-  "language": "${options.language || 'en'}",
-  "sources": ["AgriSaarthi Knowledge Base"],
-  "recommendations": ["Step 1", "Step 2"],
-  "warnings": [],
-  "followUpQuestions": ["Follow up question"],
-  "expertRequired": false
-}`;
-
-    const json = await this.generateJSON(prompt);
-    if (json && json.answer) return json;
-
-    const fallbackText = await this.generateText(prompt);
-    return {
-      answer: fallbackText,
-      category: 'GENERAL_AGRICULTURE',
-      confidence: 0.85,
+    return this.generateStructuredAdvisory({
+      query,
       language: options.language || 'en',
-      sources: ['AgriSaarthi Knowledge Base'],
-      recommendations: ['Follow standard agronomic practices'],
-      warnings: [],
-      followUpQuestions: [],
-      expertRequired: false
-    };
+      farmerContext,
+      retrievedDocs,
+      conversationHistory: options.conversationHistory || []
+    });
   }
 
   async analyzeMultimodal({ text = '', image = '', options = {} }) {
