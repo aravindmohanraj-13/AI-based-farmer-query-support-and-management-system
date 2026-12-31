@@ -17,6 +17,7 @@ import crypto from 'crypto';
 import axios from 'axios';
 import OtpService from './OtpService.js';
 import { getOtpVerificationDb } from '../models/OtpVerification.js';
+import { getOtpSalt } from '../config/securityConfig.js';
 
 class TelegramOtpService {
   constructor() {
@@ -39,7 +40,7 @@ class TelegramOtpService {
   }
 
   getSalt() {
-    return (process.env.OTP_SALT || 'agrisaarthi_secure_otp_salt_2026_x7k').trim();
+    return getOtpSalt();
   }
 
   isConfigured() {
