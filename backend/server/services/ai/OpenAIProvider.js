@@ -88,7 +88,11 @@ export class OpenAIProvider extends AIProvider {
   }
 
   getApiKey() {
-    return (process.env.OPENAI_API_KEY || '').trim();
+    const raw = (process.env.OPENAI_API_KEY || '').trim();
+    if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+      return raw.slice(1, -1).trim();
+    }
+    return raw;
   }
 
   isAvailable() {
@@ -118,15 +122,22 @@ export class OpenAIProvider extends AIProvider {
     if (error?.code === 'AI_NOT_CONFIGURED') return error;
 
     const status = error?.status || error?.response?.status;
+    const errCode = String(error?.code || error?.error?.code || '').toLowerCase();
     const rawMsg = String(error?.message || '').toLowerCase();
 
-    if (status === 401 || status === 403 || rawMsg.includes('api key')) {
+    if (status === 401 || status === 403 || errCode === 'invalid_api_key' || rawMsg.includes('api key')) {
       const err = new Error('AI assistant authentication failed. Please contact the administrator.');
       err.code = 'AI_AUTHENTICATION_ERROR';
       return err;
     }
     if (status === 429) {
-      if (rawMsg.includes('quota') || rawMsg.includes('billing') || rawMsg.includes('insufficient')) {
+      if (
+        errCode === 'insufficient_quota' ||
+        errCode === 'billing_hard_limit_reached' ||
+        rawMsg.includes('quota') ||
+        rawMsg.includes('billing') ||
+        rawMsg.includes('insufficient')
+      ) {
         const err = new Error('AI Advisory Temporarily Unavailable. Our AI advisory service has reached its usage limit. Please try again later.');
         err.code = 'AI_QUOTA_EXCEEDED';
         return err;
@@ -230,7 +241,7 @@ export class OpenAIProvider extends AIProvider {
       console.log(`[OpenAIProvider] Responses API ok | model=${model} | durationMs=${Date.now() - startTime}`);
       return outputText;
     } catch (err) {
-      console.error(`[OpenAIProvider] Responses API error | model=${model} | status=${err?.status || 'n/a'}`);
+      console.error(`[OpenAIProvider] Responses API error | model=${model} | status=${err?.status || 'n/a'} | code=${err?.code || err?.error?.code || 'n/a'}`);
       throw this.handleOpenAIError(err);
     }
   }
