@@ -53,10 +53,10 @@ export default function FarmerNotifications() {
       <div className="flex flex-col gap-1.5 border-b border-[#10D28C]/10 pb-5">
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 flex items-center gap-3">
           <Bell className="w-8 h-8 text-green-600 animate-pulse" />
-          <span>{t('notifications.title') || 'Notifications Log'}</span>
+          <span>{t('notifications.title')}</span>
         </h1>
         <p className="text-slate-500 text-sm font-semibold">
-          Review incoming chat notifications and expert replies.
+          {t('notifications.emptyDesc')}
         </p>
       </div>
 

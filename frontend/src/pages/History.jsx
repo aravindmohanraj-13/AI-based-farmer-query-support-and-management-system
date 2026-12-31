@@ -219,10 +219,10 @@ export default function History() {
             </div>
             <div>
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
-                Advisory History
+                {t('history.title')}
               </h1>
               <p className="text-xs md:text-sm text-slate-500 font-medium">
-                Review your dual agricultural advisories (Instant AI Advice + Expert Solutions)
+                {t('history.desc')}
               </p>
             </div>
           </div>
@@ -232,11 +232,11 @@ export default function History() {
         <div className="flex items-center gap-3">
           <div className="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 shadow-xs flex items-center gap-2">
             <Bot className="w-4 h-4 text-emerald-600" />
-            <span>AI Responses: <strong className="text-slate-900 font-bold">{queries.length}</strong></span>
+            <span>{t('history.allAiTab')}: <strong className="text-slate-900 font-bold">{queries.length}</strong></span>
           </div>
           <div className="px-3.5 py-1.5 rounded-xl bg-[#E8F5E9] border border-[#C8E6C9] text-xs font-semibold text-[#2E7D32] shadow-xs flex items-center gap-2">
             <UserCheck className="w-4 h-4 text-[#2E7D32]" />
-            <span>Expert Solved: <strong className="text-[#1B5E20] font-bold">{queries.filter(isExpertSolved).length}</strong></span>
+            <span>{t('history.expertSolvedTab')}: <strong className="text-[#1B5E20] font-bold">{queries.filter(isExpertSolved).length}</strong></span>
           </div>
         </div>
       </div>
@@ -249,7 +249,7 @@ export default function History() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="🔍 Search your advisory history by question, crop, AI advice, expert, district, or query ID..."
+            placeholder={t('history.searchPlaceholder')}
             className="w-full h-13 pl-12 pr-10 rounded-2xl bg-white border border-slate-200 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 transition shadow-sm font-medium"
           />
           {searchTerm && (
@@ -263,9 +263,9 @@ export default function History() {
         </div>
         {searchTerm && (
           <div className="mt-2 text-xs font-semibold text-slate-500 flex items-center justify-between px-2">
-            <span>Filtering across all queries &bull; {filteredQueries.length} record{filteredQueries.length === 1 ? '' : 's'} matched</span>
+            <span>{filteredQueries.length}</span>
             <button onClick={() => setSearchTerm('')} className="text-[#2E7D32] hover:underline cursor-pointer">
-              Clear filter
+              {t('common.reset')}
             </button>
           </div>
         )}
@@ -282,7 +282,7 @@ export default function History() {
           }`}
         >
           <Bot className="w-4.5 h-4.5 text-emerald-600" />
-          <span>🤖 AI Responses</span>
+          <span>🤖 {t('history.allAiTab')}</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
             activeTab === 'ai_responses' ? 'bg-[#E8F5E9] text-[#2E7D32]' : 'bg-slate-200 text-slate-600'
           }`}>
@@ -299,7 +299,7 @@ export default function History() {
           }`}
         >
           <UserCheck className="w-4.5 h-4.5 text-[#2E7D32]" />
-          <span>👨🌾 Expert Solved</span>
+          <span>👨🌾 {t('history.expertSolvedTab')}</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
             activeTab === 'expert_solved' ? 'bg-[#E8F5E9] text-[#2E7D32]' : 'bg-slate-200 text-slate-600'
           }`}>

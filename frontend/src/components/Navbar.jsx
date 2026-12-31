@@ -7,81 +7,10 @@ import { api } from '../services/api';
 
 export default function Navbar() {
   const { user, token, logout } = useAuth();
-  const { locale, t, changeLanguage } = useI18n();
+  const { locale, t, changeLanguage, languages } = useI18n();
   const navigate = useNavigate();
 
-  const getNavbarLabel = (key) => {
-    const labels = {
-      en: {
-        welcomeBack: "Welcome back",
-        subtitle: "Optimizing farm advisory yields today.",
-        searchPlaceholder: "Search farmers, crops, schemes...",
-        pending: "Pending",
-        myProfile: "My Profile",
-        settings: "Settings",
-        helpSupport: "Help & Support",
-        feedback: "Feedback & Suggestions",
-        logout: "Logout"
-      },
-      ml: {
-        welcomeBack: "വീണ്ടും സ്വാഗതം",
-        subtitle: "ഫാം ഉപദേശങ്ങൾ മെച്ചപ്പെടുത്തുന്നു.",
-        searchPlaceholder: "കർഷകർ, വിളകൾ, പദ്ധതികൾ എന്നിവ തിരയുക...",
-        pending: "ബാക്കി",
-        myProfile: "എന്റെ പ്രൊഫൈൽ",
-        settings: "ക്രമീകരണങ്ങൾ",
-        helpSupport: "സഹായവും പിന്തുണയും",
-        feedback: "ഫീഡ്‌ബാക്ക്",
-        logout: "ലോഗ് ഔട്ട്"
-      },
-      ta: {
-        welcomeBack: "மீண்டும் வருக",
-        subtitle: "பண்ணை ஆலோசனைகளை மேம்படுத்துதல்.",
-        searchPlaceholder: "விவசாயிகள், பயிர்கள், திட்டங்களைத் தேடுங்கள்...",
-        pending: "நிலுவையில் உள்ளது",
-        myProfile: "என் சுயவிவரம்",
-        settings: "அமைப்புகள்",
-        helpSupport: "உதவி & ஆதரவு",
-        feedback: "கருத்து & பரிந்துரைகள்",
-        logout: "வெளியேறு"
-      },
-      te: {
-        welcomeBack: "తిరిగి స్వాగతం",
-        subtitle: "వ్యవసాయ సలహాలను మెరుగుపరుస్తుంది.",
-        searchPlaceholder: "రైతులు, పంటలు, పథకాలను వెతకండి...",
-        pending: "పెండింగ్",
-        myProfile: "నా ప్రొఫైల్",
-        settings: "సెట్టింగ్స్",
-        helpSupport: "సహాయం & మద్దతు",
-        feedback: "అభిప్రాయం & సూచనలు",
-        logout: "లాగ్ అవుట్"
-      },
-      hi: {
-        welcomeBack: "फिर से स्वागत है",
-        subtitle: "कृषि सलाह को बेहतर बनाना।",
-        searchPlaceholder: "किसानों, फसलों, योजनाओं को खोजें...",
-        pending: "लंबित",
-        myProfile: "मेरी प्रोफ़ाइल",
-        settings: "सेटिंग्स",
-        helpSupport: "सहायता और सहायता",
-        feedback: "प्रतिक्रिया और सुझाव",
-        logout: "लॉग आउट"
-      },
-      kn: {
-        welcomeBack: "ಮರಳಿ ಸ್ವಾಗತ",
-        subtitle: "ಇಂದು ಕೃಷಿ ಸಲಹೆಗಳ ಇಳುವರಿಯನ್ನು ಉತ್ತಮಗೊಳಿಸುವುದು.",
-        searchPlaceholder: "ರೈತರು, ಬೆಳೆಗಳು, ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಿ...",
-        pending: "ಬಾಕಿ ಉಳಿದಿರುವ",
-        myProfile: "ನನ್ನ ಪ್ರೊಫೈಲ್",
-        settings: "ಸೆಟ್ಟಿಂಗ್ಸ್",
-        helpSupport: "ಸಹಾಯ ಮತ್ತು ಬೆಂಬಲ",
-        feedback: "ಪ್ರತಿಕ್ರಿಯೆ ಮತ್ತು ಸಲಹೆಗಳು",
-        logout: "ಲಾಗ್ ಔಟ್"
-      }
-    };
-    const currentLocale = labels[locale] || labels['en'];
-    return currentLocale[key] || key;
-  };
+  const getNavbarLabel = (key) => t(`navbar.${key}`);
   
   const [todayReminders, setTodayReminders] = useState([]);
   const [districtEmergencies, setDistrictEmergencies] = useState([]);
@@ -162,7 +91,7 @@ export default function Navbar() {
   const getRoleLabel = (role) => {
     if (role === 'farmer') return t('common.roleFarmer');
     if (role === 'expert') return t('common.roleExpert');
-    if (role === 'buyer') return 'Buyer / Storekeeper';
+    if (role === 'buyer') return t('common.roleBuyer');
     return t('common.roleAdmin');
   };
 
@@ -195,7 +124,7 @@ export default function Navbar() {
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded-full bg-black/30 font-mono font-bold text-[10px] uppercase text-amber-200 border border-white/20">
-                🚨 {districtEmergencies[0].severity || 'Emergency Alert'} • {districtEmergencies[0].district}
+                🚨 {districtEmergencies[0].severity || t('navbar.emergencyAlert')} • {districtEmergencies[0].district}
               </span>
               <span className="font-bold underline text-white">{districtEmergencies[0].title}:</span>
               <span className="font-medium text-white/95">{districtEmergencies[0].message}</span>
@@ -204,7 +133,7 @@ export default function Navbar() {
           <button
             onClick={() => setDismissedEmergencyId(districtEmergencies[0].id)}
             className="p-1 rounded-lg bg-black/20 hover:bg-black/40 text-white/80 hover:text-white cursor-pointer ml-3 shrink-0 transition"
-            title="Dismiss Emergency Bar"
+            title={t('navbar.dismissAlert')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -219,7 +148,7 @@ export default function Navbar() {
           <button 
             onClick={() => window.dispatchEvent(new CustomEvent('toggle-mobile-sidebar'))}
             className="p-2.5 rounded-xl bg-[#F8FFF5] border border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9] md:hidden cursor-pointer shrink-0 transition"
-            title="Toggle Sidebar"
+            title={t('navbar.toggleSidebar')}
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -255,25 +184,31 @@ export default function Navbar() {
       {/* Profile & Actions */}
       <div className="flex items-center gap-4 relative">
         
-        {/* Language selector */}
-        {user && (
-          <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FFF5] border border-[#C8E6C9] text-[#2E7D32] text-xs font-bold shadow-sm hover:border-[#2E7D32] transition">
-            <Globe className="w-4 h-4 shrink-0 text-[#2E7D32]" />
-            <select
-              value={locale}
-              onChange={(e) => changeLanguage(e.target.value)}
-              className="bg-transparent text-[#2E7D32] border-none outline-none cursor-pointer text-xs font-bold font-sans pr-1"
-              title="Select Platform Language"
-            >
-              <option value="en" className="bg-white text-[#1B4332]">English</option>
-              <option value="ta" className="bg-white text-[#1B4332]">தமிழ் (Tamil - TA)</option>
-              <option value="ml" className="bg-white text-[#1B4332]">മലയാളം (Malayalam - ML)</option>
-              <option value="kn" className="bg-white text-[#1B4332]">ಕನ್ನಡ (Kannada - KN)</option>
-              <option value="te" className="bg-white text-[#1B4332]">తెలుగు (Telugu - TE)</option>
-              <option value="hi" className="bg-white text-[#1B4332]">हिन्दी (Hindi - HI)</option>
-            </select>
-          </div>
-        )}
+        {/* Language selector (always accessible in top nav) */}
+        <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FFF5] border border-[#C8E6C9] text-[#2E7D32] text-xs font-bold shadow-sm hover:border-[#2E7D32] transition">
+          <Globe className="w-4 h-4 shrink-0 text-[#2E7D32]" />
+          <select
+            value={locale}
+            onChange={(e) => changeLanguage(e.target.value)}
+            className="bg-transparent text-[#2E7D32] border-none outline-none cursor-pointer text-xs font-bold font-sans pr-1"
+            title={t('common.selectLanguage')}
+            aria-label={t('common.selectLanguage')}
+          >
+            {(languages || [
+              { code: 'en', nativeName: 'English' },
+              { code: 'ta', nativeName: 'தமிழ்' },
+              { code: 'te', nativeName: 'తెలుగు' },
+              { code: 'hi', nativeName: 'हिन्दी' },
+              { code: 'kn', nativeName: 'ಕನ್ನಡ' },
+              { code: 'ml', nativeName: 'മലയാളം' },
+              { code: 'tanglish', nativeName: 'Tanglish (தமிழ்)' }
+            ]).map(lang => (
+              <option key={lang.code} value={lang.code} className="bg-white text-[#1B4332]">
+                {lang.nativeName}
+              </option>
+            ))}
+          </select>
+        </div>
 
         {/* Notifications Bell */}
         {user && user.role === 'farmer' && (
@@ -285,7 +220,7 @@ export default function Navbar() {
                   ? 'bg-red-50 border-red-300 text-red-600 hover:bg-red-100 animate-pulse'
                   : 'bg-[#F8FFF5] border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9]'
               }`}
-              title="Notifications"
+              title={t('navbar.notifications')}
             >
               <Bell className="w-4.5 h-4.5" />
               {(todayReminders.length > 0 || districtEmergencies.length > 0) && (
@@ -303,10 +238,10 @@ export default function Navbar() {
                     <span className="font-bold text-red-600 flex items-center justify-between text-[11px] uppercase tracking-wider">
                       <span className="flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
-                        District Emergency Alert
+                        {t('navbar.districtEmergencyAlert')}
                       </span>
                       <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-mono font-bold text-[9px]">
-                        {user.district || 'Urgent'}
+                        {user.district || t('navbar.urgent')}
                       </span>
                     </span>
 
@@ -314,7 +249,7 @@ export default function Navbar() {
                       <div key={emg.id || emg.alertCode} className="p-3 rounded-xl bg-red-50 border border-red-200 text-left flex flex-col gap-1">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-bold text-red-800 uppercase tracking-wide">
-                            🚨 {emg.severity || 'Emergency Alert'}
+                            🚨 {emg.severity || t('navbar.emergencyAlert')}
                           </span>
                           <span className="text-[9px] text-red-500 font-mono">
                             {new Date(emg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -324,7 +259,7 @@ export default function Navbar() {
                         <p className="text-[11px] text-red-700 leading-snug">{emg.message}</p>
                         {emg.affectedCrops && (
                           <div className="text-[9px] font-mono text-red-600 mt-1 font-semibold">
-                            Crops: {emg.affectedCrops}
+                            {t('navbar.cropsLabel')}: {emg.affectedCrops}
                           </div>
                         )}
                       </div>
@@ -411,7 +346,7 @@ export default function Navbar() {
                     className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-[#F8FFF5] hover:text-[#2E7D32] text-left cursor-pointer transition"
                   >
                     <MessageSquare className="w-4 h-4 text-[#2E7D32]" />
-                    <span>User Feedback</span>
+                    <span>{t('navbar.userFeedback')}</span>
                   </button>
                 ) : (
                   <button

@@ -54,7 +54,7 @@ export default function Login() {
             {t('auth.loginTitle')}
           </h2>
           <p className="text-xs text-[#5F6F52]">
-            Log in to access your dashboard and insights
+            {t('auth.loginSubtitle')}
           </p>
         </div>
 
@@ -69,7 +69,7 @@ export default function Login() {
           {/* Username Input */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="username-input" className="text-xs uppercase font-bold text-[#5F6F52] tracking-wider">
-              Username
+              {t('auth.usernameLabel')}
             </label>
             <div className="relative group">
               <input
@@ -77,9 +77,9 @@ export default function Login() {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter username..."
+                placeholder={t('auth.usernamePlaceholder')}
                 required
-                aria-label="Username"
+                aria-label={t('auth.usernameLabel')}
                 className="peer w-full h-13 pl-12 pr-4 bg-white border border-[#E5E7EB] rounded-2xl text-[#1B4332] placeholder:text-[#5F6F52]/50 focus:outline-none focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 transition-all duration-200 shadow-sm"
               />
               <User className="absolute left-4 top-1/2 -translate-y-1/2 text-[#5F6F52]/60 w-5 h-5 peer-focus:text-[#2E7D32] transition-colors duration-200" aria-hidden="true" />
@@ -99,14 +99,14 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t('auth.passwordPlaceholder')}
                 required
-                aria-label="Password"
+                aria-label={t('auth.passwordLabel')}
                 className="peer w-full h-13 pl-12 pr-12 bg-white border border-[#E5E7EB] rounded-2xl text-[#1B4332] placeholder:text-[#5F6F52]/50 focus:outline-none focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 transition-all duration-200 shadow-sm"
               />
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-[#5F6F52]/60 w-5 h-5 peer-focus:text-[#2E7D32] transition-colors duration-200" aria-hidden="true" />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-[#5F6F52]/60 hover:text-[#1B4332] focus:outline-none cursor-pointer peer-focus:text-[#2E7D32] transition-colors duration-200"
               >
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -116,7 +116,7 @@ export default function Login() {
           
           <div className="flex justify-end -mt-2">
             <Link to="/forgot-password" className="text-xs text-[#2E7D32] hover:text-[#1B5E20] font-bold hover:underline">
-              Forgot Password?
+              {t('auth.forgotPassword')}
             </Link>
           </div>
 
@@ -124,7 +124,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            aria-label="Log in to your account"
+            aria-label={t('auth.loginAria')}
             className="w-full h-13 rounded-2xl font-bold bg-[#2E7D32] hover:bg-[#1B5E20] text-white shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? (

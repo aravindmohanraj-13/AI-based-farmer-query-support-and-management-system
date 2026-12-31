@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import './i18n'
 import './index.css'
 import App from './App.jsx'
 
@@ -17,4 +18,3 @@ if ('serviceWorker' in navigator) {
       .catch(err => console.error('[PWA] Service Worker registration failed:', err));
   });
 }
-

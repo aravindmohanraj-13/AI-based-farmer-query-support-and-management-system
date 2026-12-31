@@ -384,11 +384,12 @@ export default function Settings() {
                       className="input-field"
                     >
                       <option value="en">English</option>
-                      <option value="ta">தமிழ் (Tamil - TA)</option>
-                      <option value="ml">മലയാളം (Malayalam - ML)</option>
-                      <option value="kn">ಕನ್ನಡ (Kannada - KN)</option>
-                      <option value="te">తెలుగు (Telugu - TE)</option>
-                      <option value="hi">हिन्दी (Hindi - HI)</option>
+                      <option value="ta">தமிழ் (Tamil)</option>
+                      <option value="te">తెలుగు (Telugu)</option>
+                      <option value="hi">हिन्दी (Hindi)</option>
+                      <option value="kn">ಕನ್ನಡ (Kannada)</option>
+                      <option value="ml">മലയാളം (Malayalam)</option>
+                      <option value="tanglish">Tanglish (தமிழ்)</option>
                     </select>
                   </div>
 

@@ -1,31 +1,83 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { translations } from '../utils/translations';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n, {
+  SUPPORTED_LANGUAGES,
+  applyDocumentLanguage,
+  getInitialLocale,
+  normalizeLanguageCode
+} from '../i18n';
 
 const I18nContext = createContext();
 
-export const I18nProvider = ({ children }) => {
-  // Read saved locale from localStorage, default to 'en'
-  const [locale, setLocale] = useState(() => {
-    return localStorage.getItem('preferredLanguage') || localStorage.getItem('agri_locale') || 'en';
-  });
+function humanizeFallbackKey(key = '') {
+  const leaf = String(key).split('.').pop() || '';
+  if (!leaf) return '';
+  return leaf
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/^\w/, c => c.toUpperCase());
+}
 
-  const changeLanguage = (lang) => {
-    if (!lang) return;
-    setLocale(lang);
-    localStorage.setItem('preferredLanguage', lang);
-    localStorage.setItem('agri_locale', lang);
-    window.dispatchEvent(new CustomEvent('agri-locale-change', { detail: lang }));
-  };
+export const I18nProvider = ({ children }) => {
+  const { t: i18nT } = useTranslation();
+  const [locale, setLocale] = useState(() => getInitialLocale().locale);
+  const [isManualLanguage, setIsManualLanguage] = useState(() => getInitialLocale().isManual);
+
+  const syncLocale = useCallback((lang, { manual = true } = {}) => {
+    const normalized = normalizeLanguageCode(lang);
+    if (!normalized) return;
+
+    setLocale(normalized);
+    if (manual) {
+      setIsManualLanguage(true);
+      try {
+        localStorage.setItem('preferredLanguage', normalized);
+        localStorage.setItem('agri_locale', normalized);
+        localStorage.setItem('agri_locale_source', 'manual');
+      } catch {}
+    }
+
+    applyDocumentLanguage(normalized);
+    if (i18n.language !== normalized) {
+      i18n.changeLanguage(normalized).catch(() => {});
+    }
+    window.dispatchEvent(new CustomEvent('agri-locale-change', { detail: normalized }));
+  }, []);
+
+  const changeLanguage = useCallback((lang) => {
+    syncLocale(lang, { manual: true });
+  }, [syncLocale]);
+
+  useEffect(() => {
+    applyDocumentLanguage(locale);
+    if (i18n.language !== locale) {
+      i18n.changeLanguage(locale).catch(() => {});
+    }
+  }, [locale]);
 
   useEffect(() => {
     const handleCustomChange = (e) => {
-      if (e.detail && e.detail !== locale) {
-        setLocale(e.detail);
+      const normalized = normalizeLanguageCode(e.detail);
+      if (normalized && normalized !== locale) {
+        setLocale(normalized);
+        applyDocumentLanguage(normalized);
+        if (i18n.language !== normalized) {
+          i18n.changeLanguage(normalized).catch(() => {});
+        }
       }
     };
+
     const handleStorageChange = (e) => {
-      if ((e.key === 'preferredLanguage' || e.key === 'agri_locale') && e.newValue && e.newValue !== locale) {
-        setLocale(e.newValue);
+      if ((e.key === 'preferredLanguage' || e.key === 'agri_locale') && e.newValue) {
+        const normalized = normalizeLanguageCode(e.newValue);
+        if (normalized && normalized !== locale) {
+          setLocale(normalized);
+          setIsManualLanguage(localStorage.getItem('agri_locale_source') !== 'auto');
+          applyDocumentLanguage(normalized);
+          if (i18n.language !== normalized) {
+            i18n.changeLanguage(normalized).catch(() => {});
+          }
+        }
       }
     };
 
@@ -37,56 +89,47 @@ export const I18nProvider = ({ children }) => {
     };
   }, [locale]);
 
-  // Dot-nested key resolver with fallback to English and parameter interpolation
-  // Example: t("dashboard.helloUser", { name: "Vasanth" })
-  const t = (key, params = {}) => {
+  // Backward-compatible translator supporting:
+  //   t('key')
+  //   t('key', { name: 'Ravi' })
+  //   t('key', 'English fallback')
+  //   t('key', 'English fallback {name}', { name: 'Ravi' })
+  // Never exposes raw dotted keys like "sidebar.fooBar".
+  const t = useCallback((key, defaultOrParams, maybeParams) => {
     if (!key) return '';
-    const keys = key.split('.');
-    
-    // 1. Attempt lookup in target locale
-    let value = translations[locale] || translations['en'];
-    for (let k of keys) {
-      if (value && typeof value === 'object' && k in value) {
-        value = value[k];
-      } else {
-        value = null;
-        break;
-      }
+
+    const hasExplicitDefault = typeof defaultOrParams === 'string';
+    const defaultValue = hasExplicitDefault ? defaultOrParams : undefined;
+    const params = hasExplicitDefault
+      ? (maybeParams && typeof maybeParams === 'object' ? maybeParams : {})
+      : (defaultOrParams && typeof defaultOrParams === 'object' ? defaultOrParams : {});
+
+    const translated = i18nT(key, {
+      ...params,
+      defaultValue: defaultValue !== undefined ? defaultValue : ''
+    });
+
+    if (translated && translated !== key) {
+      return translated;
     }
 
-    // 2. Fallback lookup in English locale
-    if (value === null || value === undefined || (typeof value !== 'string' && typeof value !== 'number')) {
-      let fallback = translations['en'];
-      for (let k of keys) {
-        if (fallback && typeof fallback === 'object' && k in fallback) {
-          fallback = fallback[k];
-        } else {
-          fallback = null;
-          break;
-        }
-      }
-      value = fallback;
+    if (defaultValue) {
+      return defaultValue;
     }
 
-    // 3. Absolute fallback: return raw key
-    if (value === null || value === undefined) {
-      return key;
-    }
-
-    // Parameter interpolation
-    if (typeof value === 'string' && params && typeof params === 'object') {
-      let interpolated = value;
-      for (const [pKey, pVal] of Object.entries(params)) {
-        interpolated = interpolated.replace(new RegExp(`\\{${pKey}\\}`, 'g'), pVal !== undefined && pVal !== null ? pVal : '');
-      }
-      return interpolated;
-    }
-
-    return value;
-  };
+    return humanizeFallbackKey(key);
+  }, [i18nT]);
 
   return (
-    <I18nContext.Provider value={{ locale, t, changeLanguage }}>
+    <I18nContext.Provider
+      value={{
+        locale,
+        t,
+        changeLanguage,
+        languages: SUPPORTED_LANGUAGES,
+        isManualLanguage
+      }}
+    >
       {children}
     </I18nContext.Provider>
   );

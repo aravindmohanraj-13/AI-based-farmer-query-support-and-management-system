@@ -203,7 +203,7 @@ export default function FarmerChat() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search experts or specialty..."
+                placeholder={t('chat.searchPlaceholder')}
                 className="w-full h-11 pl-10 pr-4 bg-[#F8FFF5] border border-[#E5E7EB] rounded-2xl text-xs text-[#1B4332] placeholder-slate-400 focus:outline-none focus:border-[#2E7D32] transition"
               />
             </div>
@@ -213,11 +213,11 @@ export default function FarmerChat() {
             {loading ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3">
                 <div className="w-8 h-8 rounded-full border-3 border-slate-200 border-t-green-600 animate-spin"></div>
-                <span className="text-xs text-slate-400 font-semibold">Loading agricultural specialists...</span>
+                <span className="text-xs text-slate-400 font-semibold">{t('chat.loadingExperts')}</span>
               </div>
             ) : filteredExperts.length === 0 ? (
               <div className="text-center py-16 text-slate-400 text-xs font-semibold">
-                No specialists found matching your search.
+                {t('chat.noExperts')}
               </div>
             ) : (
               sortedExperts.map(exp => (
@@ -343,7 +343,7 @@ export default function FarmerChat() {
                   className="h-11 px-6 bg-[#2E7D32] hover:bg-[#1B5E20] text-white rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer shadow-md"
                 >
                   <Send className="w-4 h-4" />
-                  <span className="hidden sm:inline">Send</span>
+                  <span className="hidden sm:inline">{t('chat.sendBtn')}</span>
                 </button>
               </form>
             </>
@@ -353,9 +353,9 @@ export default function FarmerChat() {
                 <UserCheck className="w-8 h-8" />
               </div>
               <div>
-                <h4 className="text-sm font-extrabold text-[#1B4332]">No Expert Selected</h4>
+                <h4 className="text-sm font-extrabold text-[#1B4332]">{t('chat.title')}</h4>
                 <p className="text-xs text-slate-400 mt-1 max-w-xs">
-                  Please select an expert from the list on the left to start consulting about your crops and schemes.
+                  {t('chat.selectPrompt')}
                 </p>
               </div>
             </div>

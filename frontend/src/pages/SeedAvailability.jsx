@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
 import { KERALA_DISTRICTS } from '../data/keralaDistricts';
 import { 
@@ -11,6 +12,7 @@ import {
 
 export default function SeedAvailability() {
   const { user, token } = useAuth();
+  const { t } = useI18n();
 
   const [seeds, setSeeds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -154,13 +156,13 @@ export default function SeedAvailability() {
             </div>
             <div>
               <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                <span>Seed Availability</span>
+                <span>{t('seeds.title')}</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-mono font-bold border border-emerald-200">
                   Kerala Official
                 </span>
               </h1>
               <p className="text-slate-500 text-xs md:text-sm font-medium mt-0.5">
-                Find certified seeds &amp; planting materials from Krishi Bhavans, State Seed Farms, and verified providers.
+                {t('seeds.subtitle')}
               </p>
             </div>
           </div>
@@ -172,7 +174,7 @@ export default function SeedAvailability() {
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#DCEFD9] text-slate-700 hover:text-[#2E7D32] hover:border-[#2E7D32] text-xs font-bold transition shadow-sm cursor-pointer"
           >
             <RefreshCw className="w-4 h-4 text-[#2E7D32]" />
-            <span>Refresh Live Registry</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
       </div>
@@ -186,7 +188,7 @@ export default function SeedAvailability() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="🔍 Search crop or seed variety..."
+            placeholder={t('seeds.searchPlaceholder')}
             className="w-full h-12 pl-12 pr-4 bg-[#F8FFF5] border border-[#DCEFD9] rounded-2xl text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E7D32] focus:ring-4 focus:ring-[#2E7D32]/10 transition shadow-inner"
           />
           {searchQuery && (
@@ -204,14 +206,14 @@ export default function SeedAvailability() {
           {/* District Filter */}
           <div className="flex flex-col gap-1">
             <label className="text-[10px] uppercase font-mono tracking-wider text-slate-500 font-bold flex items-center gap-1">
-              <MapPin className="w-3 h-3 text-[#2E7D32]" /> District
+              <MapPin className="w-3 h-3 text-[#2E7D32]" /> {t('seeds.district')}
             </label>
             <select
               value={selectedDistrict}
               onChange={(e) => setSelectedDistrict(e.target.value)}
               className="h-10 px-3 bg-white border border-[#DCEFD9] rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#2E7D32]"
             >
-              <option value="All">All 14 Kerala Districts</option>
+              <option value="All">{t('seeds.allDistricts')}</option>
               {KERALA_DISTRICTS.map(d => (
                 <option key={d} value={d}>{d}</option>
               ))}
@@ -221,7 +223,7 @@ export default function SeedAvailability() {
           {/* Source Type Filter */}
           <div className="flex flex-col gap-1">
             <label className="text-[10px] uppercase font-mono tracking-wider text-slate-500 font-bold flex items-center gap-1">
-              <Building2 className="w-3 h-3 text-[#2E7D32]" /> Source Type
+              <Building2 className="w-3 h-3 text-[#2E7D32]" /> {t('seeds.sourceType')}
             </label>
             <div className="grid grid-cols-3 gap-1 bg-[#F8FFF5] p-1 border border-[#DCEFD9] rounded-xl">
               {['All', 'Government', 'Private'].map(type => (
@@ -235,7 +237,7 @@ export default function SeedAvailability() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {type}
+                  {type === 'All' ? t('common.all') : type === 'Government' ? t('seeds.governmentSource') : t('seeds.privateSource')}
                 </button>
               ))}
             </div>
@@ -244,14 +246,14 @@ export default function SeedAvailability() {
           {/* Crop Filter */}
           <div className="flex flex-col gap-1">
             <label className="text-[10px] uppercase font-mono tracking-wider text-slate-500 font-bold flex items-center gap-1">
-              <Tag className="w-3 h-3 text-[#2E7D32]" /> Crop Filter
+              <Tag className="w-3 h-3 text-[#2E7D32]" /> {t('prices.crop')}
             </label>
             <select
               value={selectedCrop}
               onChange={(e) => setSelectedCrop(e.target.value)}
               className="h-10 px-3 bg-white border border-[#DCEFD9] rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#2E7D32]"
             >
-              <option value="All">All Crops</option>
+              <option value="All">{t('seeds.allCrops')}</option>
               {availableCrops.map(c => (
                 <option key={c} value={c}>{c}</option>
               ))}
