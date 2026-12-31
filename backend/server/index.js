@@ -8,6 +8,7 @@ dotenv.config();
 
 import bcrypt from 'bcryptjs';
 import { connectDB, getDb, getDbStatus } from './config/db.js';
+import { assertProductionSecrets } from './config/securityConfig.js';
 import { securityHeaders, createRateLimiter } from './middleware/securityMiddleware.js';
 import ProviderFactory from './services/ai/ProviderFactory.js';
 import authRoutes from './routes/authRoutes.js';
@@ -75,29 +76,14 @@ app.use(cors({
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
-const authRateLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 100,
-  keyPrefix: 'auth',
-  message: 'Too many authentication attempts. Please wait a few minutes before retrying.'
-});
-
 const apiRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: Number(process.env.API_RATE_LIMIT_MAX) || 300,
   keyPrefix: 'api'
 });
 
-app.use('/api/auth/login', authRateLimiter);
-app.use('/api/auth/register', authRateLimiter);
-app.use('/api/auth/send-otp', authRateLimiter);
-app.use('/api/auth/send-email-otp', authRateLimiter);
-app.use('/api/auth/send-phone-otp', authRateLimiter);
-app.use('/api/auth/verify-otp', authRateLimiter);
-app.use('/api/auth/resend-otp', authRateLimiter);
-app.use('/api/auth/forgot-password/verify', authRateLimiter);
-app.use('/api/auth/forgot-password/verify-otp', authRateLimiter);
-app.use('/api/auth/forgot-password/reset', authRateLimiter);
+// Route-specific auth & OTP rate limiters are attached directly in authRoutes.js
+// so no alias can bypass them and requests are never double-counted.
 app.use('/api/', apiRateLimiter);
 
 app.get(['/health', '/api/health'], (req, res) => {
@@ -576,6 +562,7 @@ const seedDatabase = async () => {
 
 // Start Server
 const startServer = async () => {
+  assertProductionSecrets();
   await connectDB();
   await seedDatabase();
   

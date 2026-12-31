@@ -892,3 +892,211 @@ export class MySQLCollection {
     return this.deleteMany({ id: item.id });
   }
 }
+
+let localTxQueue = Promise.resolve();
+
+/**
+ * Execute critical authentication / OTP state transitions inside an atomic transaction.
+ * - MySQL mode: acquires a pooled connection, BEGINs a transaction, uses SELECT ... FOR UPDATE
+ *   and conditional UPDATEs asserting affectedRows === 1, COMMITs on success, ROLLBACKs on failure.
+ * - Local JSON fallback mode: serializes concurrent transactions via an in-process mutex and
+ *   restores the full pre-transaction snapshot on error.
+ */
+export const runTransaction = async (fn) => {
+  if (!useLocalDb && pool) {
+    const conn = await pool.getConnection();
+    const tx = {
+      isMySQL: true,
+      async findOtpById(id) {
+        const [rows] = await conn.execute(
+          'SELECT * FROM otp_verifications WHERE id = ? LIMIT 1 FOR UPDATE',
+          [String(id)]
+        );
+        return rows.length > 0 ? rows[0] : null;
+      },
+      async consumeVerifiedOtp({ id, purpose, userId = null, email = null, phone = null, requireEmailVerified = false, requirePhoneVerified = false, requireEmailSent = false, requireSmsSent = false }) {
+        const conditions = ['id = ?', 'status = ?', 'purpose = ?'];
+        const params = [String(id), 'VERIFIED', String(purpose)];
+
+        if (userId !== null && userId !== undefined) {
+          conditions.push('user_id = ?');
+          params.push(String(userId));
+        }
+        if (email !== null && email !== undefined) {
+          conditions.push('email = ?');
+          params.push(String(email));
+        }
+        if (phone !== null && phone !== undefined) {
+          conditions.push('phone = ?');
+          params.push(String(phone));
+        }
+        if (requireEmailVerified) conditions.push('email_verified = 1');
+        if (requirePhoneVerified) conditions.push('phone_verified = 1');
+        if (requireEmailSent) conditions.push('email_sent = 1');
+        if (requireSmsSent) conditions.push('sms_sent = 1');
+
+        const [result] = await conn.execute(
+          `UPDATE otp_verifications SET status = 'EXPIRED', updated_at = NOW() WHERE ${conditions.join(' AND ')}`,
+          params
+        );
+        return (result?.affectedRows || 0) === 1;
+      },
+      async findUserById(id) {
+        const [rows] = await conn.execute(
+          'SELECT * FROM users WHERE id = ? LIMIT 1 FOR UPDATE',
+          [String(id)]
+        );
+        return rows.length > 0 ? rows[0] : null;
+      },
+      async findAllUsers() {
+        const [rows] = await conn.execute('SELECT * FROM users');
+        return rows;
+      },
+      async updateUserPassword(userId, hashedPassword) {
+        const [result] = await conn.execute(
+          'UPDATE users SET password = ?, updatedAt = NOW() WHERE id = ?',
+          [hashedPassword, String(userId)]
+        );
+        return (result?.affectedRows || 0) === 1;
+      },
+      async createUser(data) {
+        const id = data.id || data._id || Math.random().toString(36).substring(2, 9);
+        const cleanData = { ...data };
+        delete cleanData._id;
+        cleanData.id = id;
+        if (cleanData.onboardingCompleted !== undefined) {
+          cleanData.onboardingCompleted = cleanData.onboardingCompleted ? 1 : 0;
+        }
+        const columns = Object.keys(cleanData);
+        const placeholders = columns.map(() => '?').join(', ');
+        const values = columns.map(col => cleanData[col]);
+        await conn.execute(
+          `INSERT INTO users (${columns.join(', ')}) VALUES (${placeholders})`,
+          values
+        );
+        const [rows] = await conn.execute('SELECT * FROM users WHERE id = ? LIMIT 1', [id]);
+        return rows[0] || { ...cleanData, _id: id };
+      },
+      async createBuyer(data) {
+        const id = data.id || data._id || Math.random().toString(36).substring(2, 9);
+        const cleanData = { ...data };
+        delete cleanData._id;
+        cleanData.id = id;
+        const columns = Object.keys(cleanData);
+        const placeholders = columns.map(() => '?').join(', ');
+        const values = columns.map(col => cleanData[col]);
+        await conn.execute(
+          `INSERT INTO buyers (${columns.join(', ')}) VALUES (${placeholders})`,
+          values
+        );
+        return cleanData;
+      },
+      async createFarmer(data) {
+        const id = data.id || data._id || Math.random().toString(36).substring(2, 9);
+        const cleanData = { ...data };
+        delete cleanData._id;
+        cleanData.id = id;
+        if (cleanData.queryHistory && Array.isArray(cleanData.queryHistory)) {
+          cleanData.queryHistory = JSON.stringify(cleanData.queryHistory);
+        }
+        const columns = Object.keys(cleanData);
+        const placeholders = columns.map(() => '?').join(', ');
+        const values = columns.map(col => cleanData[col]);
+        await conn.execute(
+          `INSERT INTO farmers (${columns.join(', ')}) VALUES (${placeholders})`,
+          values
+        );
+        return cleanData;
+      }
+    };
+
+    try {
+      await conn.beginTransaction();
+      const result = await fn(tx);
+      await conn.commit();
+      return result;
+    } catch (err) {
+      try {
+        await conn.rollback();
+      } catch (_) {
+        // Ignore rollback failure when connection already dropped
+      }
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
+  // Serialized mutex + snapshot rollback for local JSON fallback mode (also used in tests)
+  const run = async () => {
+    const snapshot = JSON.stringify(localDb.users._read());
+    const tx = {
+      isMySQL: false,
+      async findOtpById(id) {
+        return localDb.otp_verifications.findById(id);
+      },
+      async consumeVerifiedOtp({ id, purpose, userId = null, email = null, phone = null, requireEmailVerified = false, requirePhoneVerified = false, requireEmailSent = false, requireSmsSent = false }) {
+        const dbData = localDb.otp_verifications._read();
+        const list = dbData.otp_verifications || [];
+        let matched = 0;
+        let idx = -1;
+        for (let i = 0; i < list.length; i++) {
+          const r = list[i];
+          if (String(r.id) !== String(id) && String(r._id) !== String(id)) continue;
+          if (r.status !== 'VERIFIED') continue;
+          if (r.purpose !== purpose) continue;
+          if (userId !== null && userId !== undefined && String(r.user_id) !== String(userId)) continue;
+          if (email !== null && email !== undefined && r.email !== email) continue;
+          if (phone !== null && phone !== undefined && r.phone !== phone) continue;
+          if (requireEmailVerified && Number(r.email_verified) !== 1) continue;
+          if (requirePhoneVerified && Number(r.phone_verified) !== 1) continue;
+          if (requireEmailSent && Number(r.email_sent) !== 1) continue;
+          if (requireSmsSent && Number(r.sms_sent) !== 1) continue;
+          matched += 1;
+          idx = i;
+        }
+        if (matched !== 1 || idx === -1) return false;
+        list[idx] = { ...list[idx], status: 'EXPIRED', updated_at: new Date().toISOString(), updatedAt: new Date().toISOString() };
+        dbData.otp_verifications = list;
+        localDb.otp_verifications._write(dbData);
+        return true;
+      },
+      async findUserById(id) {
+        return localDb.users.findById(id);
+      },
+      async findAllUsers() {
+        return localDb.users.find({});
+      },
+      async updateUserPassword(userId, hashedPassword) {
+        const dbData = localDb.users._read();
+        const list = dbData.users || [];
+        const idx = list.findIndex(u => String(u.id) === String(userId) || String(u._id) === String(userId));
+        if (idx === -1) return false;
+        list[idx] = { ...list[idx], password: hashedPassword, updatedAt: new Date().toISOString() };
+        dbData.users = list;
+        localDb.users._write(dbData);
+        return true;
+      },
+      async createUser(data) {
+        return localDb.users.create(data);
+      },
+      async createBuyer(data) {
+        return localDb.buyers.create(data);
+      },
+      async createFarmer(data) {
+        return localDb.farmers.create(data);
+      }
+    };
+
+    try {
+      return await fn(tx);
+    } catch (err) {
+      localDb.users._write(JSON.parse(snapshot));
+      throw err;
+    }
+  };
+
+  const resultPromise = localTxQueue.then(run, run);
+  localTxQueue = resultPromise.catch(() => {});
+  return resultPromise;
+};

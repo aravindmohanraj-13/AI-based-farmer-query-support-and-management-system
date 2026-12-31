@@ -15,15 +15,19 @@ import crypto from 'crypto';
 import smsService from './smsService.js';
 import emailService from './emailService.js';
 import { getOtpVerificationDb } from '../models/OtpVerification.js';
+import { getOtpSalt } from '../config/securityConfig.js';
 
 class OtpService {
   constructor() {
-    this.salt = process.env.OTP_SALT || 'agrisaarthi_secure_otp_salt_2026_x7k';
     this.otpExpiryMs = parseInt(process.env.OTP_EXPIRY_MINUTES || '5') * 60 * 1000; // 5 minutes
     this.resendCooldownMs = 60 * 1000; // 60 seconds
     this.maxAttempts = 5;
     this.maxResends = 5;
     this.resendWindowMs = 15 * 60 * 1000; // 15 minutes
+  }
+
+  getSalt() {
+    return getOtpSalt();
   }
 
   /**
@@ -40,7 +44,7 @@ class OtpService {
    * @returns {string} hex hash
    */
   hashOtp(otp) {
-    return crypto.createHash('sha256').update(String(otp).trim() + this.salt).digest('hex');
+    return crypto.createHash('sha256').update(String(otp).trim() + this.getSalt()).digest('hex');
   }
 
   /**
@@ -314,13 +318,10 @@ class OtpService {
 
     let verification = null;
 
-    // Look up by verificationId first
+    // Look up by verificationId first — never fall back to identifier when verificationId is explicitly supplied
     if (verificationId) {
       verification = await OtpDb.findById(verificationId);
-    }
-
-    // Fallback: If identifier provided without verificationId (e.g. from password recovery form)
-    if (!verification && identifier) {
+    } else if (identifier) {
       const normalizedEmail = this.normalizeEmail(identifier);
       const normalizedPhone = this.normalizePhone(identifier);
       const records = await OtpDb.find({ purpose });
@@ -409,7 +410,7 @@ class OtpService {
   /**
    * Resend OTP for an existing verification session
    */
-  async resendOtp({ verificationId }) {
+  async resendOtp({ verificationId, allowedPurpose = null }) {
     const OtpDb = getOtpVerificationDb();
 
     if (!verificationId) {
@@ -421,12 +422,16 @@ class OtpService {
       throw new Error('Verification session not found. Please start over.');
     }
 
+    if (allowedPurpose && verification.purpose !== allowedPurpose) {
+      throw new Error('OTP resend is not permitted for this verification session.');
+    }
+
     // Reuse the exact email and phone to issue a fresh OTP
     return await this.createAndSendOtp({
       email: verification.email,
       phone: verification.phone,
-      purpose: verification.purpose,
-      userId: verification.user_id
+      purpose: allowedPurpose || verification.purpose,
+      userId: allowedPurpose === 'REGISTRATION' ? null : verification.user_id
     });
   }
 

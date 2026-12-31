@@ -59,6 +59,30 @@ export const createRateLimiter = ({ windowMs = 60 * 1000, max = 120, keyPrefix =
   };
 };
 
+/**
+ * Shared authentication & OTP rate limiters (single source of truth across routes & aliases).
+ */
+export const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 60,
+  keyPrefix: 'auth',
+  message: 'Too many authentication attempts. Please wait a few minutes before retrying.'
+});
+
+export const otpSendRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.OTP_SEND_RATE_LIMIT_MAX) || 15,
+  keyPrefix: 'otp-send',
+  message: 'Too many OTP requests. Please wait a few minutes before requesting another code.'
+});
+
+export const otpVerifyRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.OTP_VERIFY_RATE_LIMIT_MAX) || 30,
+  keyPrefix: 'otp-verify',
+  message: 'Too many verification attempts. Please wait a few minutes before retrying.'
+});
+
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
 const ALLOWED_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 

@@ -1,10 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { getUserDb } from '../models/User.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'agrisaarthi-super-secret-key');
-if (!JWT_SECRET) {
-  console.error('❌ FATAL: JWT_SECRET environment variable must be configured in production.');
-}
+import { getJwtSecret, JWT_ISSUER, JWT_AUDIENCE, JWT_ALGORITHM } from '../config/securityConfig.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -18,7 +14,15 @@ export const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret(), {
+      algorithms: [JWT_ALGORITHM],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE
+    });
+
+    if (decoded.typ === 'password_reset' || !decoded.id) {
+      return res.status(401).json({ success: false, message: 'Not authorized, invalid token type' });
+    }
 
     req.user = {
       id: decoded.id,
