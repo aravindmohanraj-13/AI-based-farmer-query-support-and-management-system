@@ -9,15 +9,25 @@ import { AIProvider } from './AIProvider.js';
 import { AGRISAARTHI_SYSTEM_INSTRUCTIONS, formatFarmerContext } from './OpenAIProvider.js';
 import { postWithRetry } from '../../utils/httpRetry.js';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const RETIRED_GEMINI_MODELS = new Set([
   'gemini-1.0-pro',
   'gemini-1.5-flash',
   'gemini-1.5-pro',
   'gemini-2.0-flash',
   'gemini-2.0-flash-001',
-  'gemini-2.0-flash-lite'
+  'gemini-2.0-flash-lite',
+  'gemini-2.5-flash'
 ]);
+
+function sanitizeErrorMessage(msg = '') {
+  return String(msg || '')
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')
+    .replace(/sk-[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
 
 function stripWrappingQuotes(value = '') {
   const s = String(value || '').trim();
@@ -32,6 +42,7 @@ export class GeminiProvider extends AIProvider {
     super('Gemini');
     this.apiKey = '';
     this.model = DEFAULT_GEMINI_MODEL;
+    this._warnedRetiredModels = new Set();
   }
 
   getApiKey() {
@@ -46,7 +57,14 @@ export class GeminiProvider extends AIProvider {
   getModel() {
     const configured = stripWrappingQuotes(process.env.GEMINI_MODEL || this.model || DEFAULT_GEMINI_MODEL);
     if (!configured) return DEFAULT_GEMINI_MODEL;
-    if (RETIRED_GEMINI_MODELS.has(configured.toLowerCase())) {
+    const lower = configured.toLowerCase();
+    if (RETIRED_GEMINI_MODELS.has(lower)) {
+      if (!this._warnedRetiredModels.has(lower)) {
+        this._warnedRetiredModels.add(lower);
+        console.warn(
+          `[GeminiProvider] GEMINI_MODEL="${configured}" is retired/unavailable on this endpoint; auto-migrating to "${DEFAULT_GEMINI_MODEL}". Update GEMINI_MODEL in your hosting environment when convenient.`
+        );
+      }
       return DEFAULT_GEMINI_MODEL;
     }
     return configured;
@@ -216,7 +234,8 @@ export class GeminiProvider extends AIProvider {
     } catch (error) {
       const status = error?.response?.status || 'n/a';
       const apiStatus = error?.response?.data?.error?.status || error?.code || 'n/a';
-      console.error(`[GeminiProvider] generateContent error | model=${activeModel} | status=${status} | code=${apiStatus}`);
+      const safeDetail = sanitizeErrorMessage(error?.response?.data?.error?.message || error?.message || '');
+      console.error(`[GeminiProvider] generateContent error | model=${activeModel} | status=${status} | code=${apiStatus}${safeDetail ? ` | detail=${safeDetail}` : ''}`);
       throw this.handleGeminiError(error);
     }
   }
