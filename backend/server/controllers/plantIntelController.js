@@ -18,22 +18,7 @@ import { identifyPlant } from '../services/plantIntel/plantIdService.js';
 import { diagnosePlantHealth } from '../services/plantIntel/diseaseDiagnosisService.js';
 import { calculateFertilizerPlan } from '../services/plantIntel/fertilizerCalculatorService.js';
 
-let testMysqlPoolOverride = null;
-
-/**
- * Strictly for automated unit/regression tests (blocked in production).
- */
-export const setPlantIntelMysqlOverrideForTest = (mockPool) => {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Test DB override is forbidden in production.');
-  }
-  testMysqlPoolOverride = mockPool || null;
-};
-
-const getActivePool = () => testMysqlPoolOverride || getDb();
-
 const isMysqlConnected = () => {
-  if (testMysqlPoolOverride) return true;
   const s = getDbStatus();
   return s.connected && s.mode === 'mysql' && Boolean(getDb());
 };
@@ -188,78 +173,183 @@ export const postIdentifyPlant = async (req, res) => {
   }
 };
 
-export const listIdentifications = async (req, res) => {
-  try {
-    const userId = String(req.user?.id || '');
-    if (!userId) return res.status(401).json({ success: false, message: 'Authentication required.' });
+/**
+ * Dependency-injectable history controller factory (zero mutable test globals in production).
+ * Tests pass { getPool, isConnected }; production handlers bind real MySQL pool.
+ */
+export function createPlantIntelHistoryHandlers({
+  getPool = getDb,
+  isConnected = isMysqlConnected
+} = {}) {
+  const listIdentificationsHandler = async (req, res) => {
+    try {
+      const userId = String(req.user?.id || '');
+      if (!userId) return res.status(401).json({ success: false, message: 'Authentication required.' });
 
-    const limit = sanitizeLimit(req.query.limit, 25, 100);
+      const limit = sanitizeLimit(req.query?.limit, 25, 100);
 
-    if (isMysqlConnected()) {
-      // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
-      const [rows] = await getActivePool().execute(
-        `SELECT h.id, h.species_name, h.scientific_name, h.matched_crop_id, h.variety_guess,
-                h.species_confidence, h.variety_confidence, h.alternatives_json,
-                h.needs_more_photos, h.follow_up_prompt, h.provider_used, h.model_used,
-                h.language, h.photos_json, h.created_at, fc.slug AS matched_crop_slug
-         FROM plant_identification_history h
-         LEFT JOIN flower_crops fc ON fc.id = h.matched_crop_id
-         WHERE h.user_id = ?
-         ORDER BY h.created_at DESC
-         LIMIT ${limit}`,
-        [userId]
-      );
-      const formatted = rows.map(r => {
-        const photos = safeParse(r.photos_json) || [];
-        return {
+      if (isConnected()) {
+        // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
+        const [rows] = await getPool().execute(
+          `SELECT h.id, h.species_name, h.scientific_name, h.matched_crop_id, h.variety_guess,
+                  h.species_confidence, h.variety_confidence, h.alternatives_json,
+                  h.needs_more_photos, h.follow_up_prompt, h.provider_used, h.model_used,
+                  h.language, h.photos_json, h.created_at, fc.slug AS matched_crop_slug
+           FROM plant_identification_history h
+           LEFT JOIN flower_crops fc ON fc.id = h.matched_crop_id
+           WHERE h.user_id = ?
+           ORDER BY h.created_at DESC
+           LIMIT ${limit}`,
+          [userId]
+        );
+        const formatted = rows.map(r => {
+          const photos = safeParse(r.photos_json) || [];
+          return {
+            id: r.id,
+            speciesName: r.species_name,
+            scientificName: r.scientific_name,
+            matchedCropSlug: r.matched_crop_slug || null,
+            varietyGuess: r.variety_guess,
+            speciesConfidence: r.species_confidence !== null ? Number(r.species_confidence) : null,
+            varietyConfidence: r.variety_confidence !== null ? Number(r.variety_confidence) : null,
+            alternatives: safeParse(r.alternatives_json) || [],
+            needsMorePhotos: Boolean(r.needs_more_photos),
+            followUpPrompt: r.follow_up_prompt,
+            providerUsed: r.provider_used,
+            modelUsed: r.model_used,
+            language: r.language,
+            thumbnail: photos[0]?.dataUrl || null,
+            photoCount: photos.length,
+            createdAt: r.created_at
+          };
+        });
+        return res.status(200).json({ success: true, count: formatted.length, data: formatted });
+      }
+
+      const mine = localIdentStore
+        .filter(r => r.user_id === userId)
+        .slice(0, limit)
+        .map(r => ({
           id: r.id,
           speciesName: r.species_name,
           scientificName: r.scientific_name,
-          matchedCropSlug: r.matched_crop_slug || null,
+          matchedCropSlug: FLOWER_CROPS.find(c => c.id === r.matched_crop_id)?.slug || null,
           varietyGuess: r.variety_guess,
-          speciesConfidence: r.species_confidence !== null ? Number(r.species_confidence) : null,
-          varietyConfidence: r.variety_confidence !== null ? Number(r.variety_confidence) : null,
-          alternatives: safeParse(r.alternatives_json) || [],
+          speciesConfidence: r.species_confidence,
+          varietyConfidence: r.variety_confidence,
+          alternatives: r.alternatives_json || [],
           needsMorePhotos: Boolean(r.needs_more_photos),
           followUpPrompt: r.follow_up_prompt,
           providerUsed: r.provider_used,
           modelUsed: r.model_used,
           language: r.language,
-          thumbnail: photos[0]?.dataUrl || null,
-          photoCount: photos.length,
+          thumbnail: r.photos_json?.[0]?.dataUrl || null,
+          photoCount: (r.photos_json || []).length,
           createdAt: r.created_at
-        };
-      });
-      return res.status(200).json({ success: true, count: formatted.length, data: formatted });
+        }));
+      return res.status(200).json({ success: true, count: mine.length, data: mine });
+    } catch (error) {
+      console.error('listIdentifications error:', error.message);
+      return res.status(500).json({ success: false, message: 'Unable to load identification history.' });
     }
+  };
 
-    const mine = localIdentStore
-      .filter(r => r.user_id === userId)
-      .slice(0, limit)
-      .map(r => ({
+  const listHealthReportsHandler = async (req, res) => {
+    try {
+      const userId = String(req.user?.id || '');
+      if (!userId) return res.status(401).json({ success: false, message: 'Authentication required.' });
+
+      const limit = sanitizeLimit(req.query?.limit, 25, 100);
+      if (isConnected()) {
+        // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
+        const [rows] = await getPool().execute(
+          `SELECT r.id, r.diagnosis_status, r.matched_disease_id, r.severity,
+                  r.observed_symptoms_json, r.immediate_actions_json, r.preventive_actions_json,
+                  r.treatment_options_json, r.monitoring_schedule_json, r.photos_json,
+                  r.language, r.created_at, d.name_en AS matched_disease_name
+           FROM plant_health_reports r
+           LEFT JOIN plant_disease_catalog d ON d.id = r.matched_disease_id
+           WHERE r.user_id = ?
+           ORDER BY r.created_at DESC
+           LIMIT ${limit}`,
+          [userId]
+        );
+        const data = rows.map(r => {
+          const photos = safeParse(r.photos_json) || [];
+          return {
+            id: r.id,
+            diagnosisStatus: r.diagnosis_status,
+            matchedDiseaseName: r.matched_disease_name || null,
+            severity: r.severity,
+            observedSymptoms: safeParse(r.observed_symptoms_json) || [],
+            immediateActions: safeParse(r.immediate_actions_json) || [],
+            preventiveActions: safeParse(r.preventive_actions_json) || [],
+            treatmentOptions: safeParse(r.treatment_options_json) || [],
+            monitoringNotes: safeParse(r.monitoring_schedule_json) || [],
+            thumbnail: photos[0]?.dataUrl || null,
+            photoCount: photos.length,
+            language: r.language,
+            createdAt: r.created_at
+          };
+        });
+        return res.status(200).json({ success: true, count: data.length, data });
+      }
+      const mine = localHealthStore.filter(r => r.user_id === userId).slice(0, limit).map(r => ({
         id: r.id,
-        speciesName: r.species_name,
-        scientificName: r.scientific_name,
-        matchedCropSlug: FLOWER_CROPS.find(c => c.id === r.matched_crop_id)?.slug || null,
-        varietyGuess: r.variety_guess,
-        speciesConfidence: r.species_confidence,
-        varietyConfidence: r.variety_confidence,
-        alternatives: r.alternatives_json || [],
-        needsMorePhotos: Boolean(r.needs_more_photos),
-        followUpPrompt: r.follow_up_prompt,
-        providerUsed: r.provider_used,
-        modelUsed: r.model_used,
-        language: r.language,
+        diagnosisStatus: r.diagnosis_status,
+        possibleProblem: r.possible_problem,
+        severity: r.severity,
+        observedSymptoms: r.observed_symptoms_json || [],
+        immediateActions: r.immediate_actions_json || [],
+        preventiveActions: r.preventive_actions_json || [],
+        treatmentOptions: r.treatment_options_json || [],
+        monitoringNotes: r.monitoring_schedule_json || [],
         thumbnail: r.photos_json?.[0]?.dataUrl || null,
         photoCount: (r.photos_json || []).length,
+        language: r.language,
         createdAt: r.created_at
       }));
-    return res.status(200).json({ success: true, count: mine.length, data: mine });
-  } catch (error) {
-    console.error('listIdentifications error:', error.message);
-    return res.status(500).json({ success: false, message: 'Unable to load identification history.' });
-  }
-};
+      return res.status(200).json({ success: true, count: mine.length, data: mine });
+    } catch (error) {
+      console.error('listHealthReports error:', error.message);
+      return res.status(500).json({ success: false, message: 'Unable to load health reports.' });
+    }
+  };
+
+  const listFertilizerHistoryHandler = async (req, res) => {
+    try {
+      const userId = String(req.user?.id || '');
+      if (!userId) return res.status(401).json({ success: false, message: 'Authentication required.' });
+
+      const limit = sanitizeLimit(req.query?.limit, 25, 100);
+      if (isConnected()) {
+        // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
+        const [rows] = await getPool().execute(
+          `SELECT * FROM fertilizer_calculations WHERE user_id = ? ORDER BY created_at DESC LIMIT ${limit}`,
+          [userId]
+        );
+        const data = rows.map(r => ({ ...r, result_json: safeParse(r.result_json) }));
+        return res.status(200).json({ success: true, count: data.length, data });
+      }
+      const mine = localCalcStore.filter(r => r.user_id === userId).slice(0, limit);
+      return res.status(200).json({ success: true, count: mine.length, data: mine });
+    } catch (error) {
+      console.error('listFertilizerHistory error:', error.message);
+      return res.status(500).json({ success: false, message: 'Unable to load fertilizer calculation history.' });
+    }
+  };
+
+  return {
+    listIdentifications: listIdentificationsHandler,
+    listHealthReports: listHealthReportsHandler,
+    listFertilizerHistory: listFertilizerHistoryHandler
+  };
+}
+
+const defaultHistoryHandlers = createPlantIntelHistoryHandlers();
+export const listIdentifications = defaultHistoryHandlers.listIdentifications;
+export const listHealthReports = defaultHistoryHandlers.listHealthReports;
+export const listFertilizerHistory = defaultHistoryHandlers.listFertilizerHistory;
 
 export const getIdentificationById = async (req, res) => {
   try {
@@ -511,66 +601,6 @@ export const postDiagnosePlant = async (req, res) => {
   }
 };
 
-export const listHealthReports = async (req, res) => {
-  try {
-    const userId = String(req.user?.id || '');
-    const limit = sanitizeLimit(req.query.limit, 25, 100);
-    if (isMysqlConnected()) {
-      // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
-      const [rows] = await getActivePool().execute(
-        `SELECT r.id, r.diagnosis_status, r.matched_disease_id, r.severity,
-                r.observed_symptoms_json, r.immediate_actions_json, r.preventive_actions_json,
-                r.treatment_options_json, r.monitoring_schedule_json, r.photos_json,
-                r.language, r.created_at, d.name_en AS matched_disease_name
-         FROM plant_health_reports r
-         LEFT JOIN plant_disease_catalog d ON d.id = r.matched_disease_id
-         WHERE r.user_id = ?
-         ORDER BY r.created_at DESC
-         LIMIT ${limit}`,
-        [userId]
-      );
-      const data = rows.map(r => {
-        const photos = safeParse(r.photos_json) || [];
-        return {
-          id: r.id,
-          diagnosisStatus: r.diagnosis_status,
-          matchedDiseaseName: r.matched_disease_name || null,
-          severity: r.severity,
-          observedSymptoms: safeParse(r.observed_symptoms_json) || [],
-          immediateActions: safeParse(r.immediate_actions_json) || [],
-          preventiveActions: safeParse(r.preventive_actions_json) || [],
-          treatmentOptions: safeParse(r.treatment_options_json) || [],
-          monitoringNotes: safeParse(r.monitoring_schedule_json) || [],
-          thumbnail: photos[0]?.dataUrl || null,
-          photoCount: photos.length,
-          language: r.language,
-          createdAt: r.created_at
-        };
-      });
-      return res.status(200).json({ success: true, count: data.length, data });
-    }
-    const mine = localHealthStore.filter(r => r.user_id === userId).slice(0, limit).map(r => ({
-      id: r.id,
-      diagnosisStatus: r.diagnosis_status,
-      possibleProblem: r.possible_problem,
-      severity: r.severity,
-      observedSymptoms: r.observed_symptoms_json || [],
-      immediateActions: r.immediate_actions_json || [],
-      preventiveActions: r.preventive_actions_json || [],
-      treatmentOptions: r.treatment_options_json || [],
-      monitoringNotes: r.monitoring_schedule_json || [],
-      thumbnail: r.photos_json?.[0]?.dataUrl || null,
-      photoCount: (r.photos_json || []).length,
-      language: r.language,
-      createdAt: r.created_at
-    }));
-    return res.status(200).json({ success: true, count: mine.length, data: mine });
-  } catch (error) {
-    console.error('listHealthReports error:', error.message);
-    return res.status(500).json({ success: false, message: 'Unable to load health reports.' });
-  }
-};
-
 export const deleteHealthReport = async (req, res) => {
   try {
     const userId = String(req.user?.id || '');
@@ -699,27 +729,6 @@ export const postCalculateFertilizer = async (req, res) => {
   } catch (error) {
     console.error('postCalculateFertilizer error:', error.message);
     return res.status(500).json({ success: false, message: 'Unable to compute fertilizer plan.' });
-  }
-};
-
-export const listFertilizerHistory = async (req, res) => {
-  try {
-    const userId = String(req.user?.id || '');
-    const limit = sanitizeLimit(req.query.limit, 25, 100);
-    if (isMysqlConnected()) {
-      // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
-      const [rows] = await getActivePool().execute(
-        `SELECT * FROM fertilizer_calculations WHERE user_id = ? ORDER BY created_at DESC LIMIT ${limit}`,
-        [userId]
-      );
-      const data = rows.map(r => ({ ...r, result_json: safeParse(r.result_json) }));
-      return res.status(200).json({ success: true, count: data.length, data });
-    }
-    const mine = localCalcStore.filter(r => r.user_id === userId).slice(0, limit);
-    return res.status(200).json({ success: true, count: mine.length, data: mine });
-  } catch (error) {
-    console.error('listFertilizerHistory error:', error.message);
-    return res.status(500).json({ success: false, message: 'Unable to load fertilizer calculation history.' });
   }
 };
 

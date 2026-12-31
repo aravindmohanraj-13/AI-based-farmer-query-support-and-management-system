@@ -186,6 +186,9 @@ export default function AskQuery() {
 
     return () => {
       stopRecordingCleanup();
+      if (ttsControllerRef.current) {
+        ttsControllerRef.current.dispose();
+      }
       stopAllAudioPlayback();
     };
   }, []);

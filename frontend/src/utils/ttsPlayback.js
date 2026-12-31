@@ -7,7 +7,7 @@
 export function createTtsController({
   fetchTts,
   getSpeechSynthesis = () => (typeof window !== 'undefined' ? window.speechSynthesis : null),
-  createUtterance = (text) => (typeof SpeechSynthesisUtterance !== 'undefined' ? new SpeechSynthesisUtterance(text) : { text, lang: '', rate: 1, voice: null, onend: null, onerror: null }),
+  createUtterance = (text) => (typeof SpeechSynthesisUtterance !== 'undefined' ? new SpeechSynthesisUtterance(text) : null),
   createAudio = (src) => (typeof Audio !== 'undefined' ? new Audio(src) : null),
   onStateChange = () => {},
   onNotice = () => {}
@@ -18,7 +18,16 @@ export function createTtsController({
   let activeAudio = null;
   let requestSeq = 0;
 
-  const notifyState = () => onStateChange({ playingKey, loadingKey, backendUnavailable });
+  let disposed = false;
+
+  const notifyState = () => {
+    if (disposed) return;
+    onStateChange({ playingKey, loadingKey, backendUnavailable });
+  };
+  const notifyNotice = (msg) => {
+    if (disposed) return;
+    onNotice(msg);
+  };
 
   const stopAll = () => {
     requestSeq += 1; // invalidate any in-flight async fetch
@@ -43,7 +52,7 @@ export function createTtsController({
   const speakWithBrowser = (text, bcp47 = 'en-IN', key = 'result', { voice = null, missingVoiceNotice = '' } = {}) => {
     const synth = getSpeechSynthesis();
     if (!synth || typeof synth.speak !== 'function') {
-      onNotice('Text-to-speech playback is not supported in this browser.');
+      notifyNotice('Text-to-speech playback is not supported in this browser.');
       playingKey = null;
       loadingKey = null;
       notifyState();
@@ -60,12 +69,19 @@ export function createTtsController({
         return { used: 'empty' };
       }
       const utterance = createUtterance(snippet);
+      if (!utterance) {
+        notifyNotice('Text-to-speech playback is not supported in this browser.');
+        playingKey = null;
+        loadingKey = null;
+        notifyState();
+        return { used: 'unsupported' };
+      }
       utterance.lang = bcp47;
       utterance.rate = 0.94;
       if (voice) {
         utterance.voice = voice;
       } else if (missingVoiceNotice) {
-        onNotice(missingVoiceNotice);
+        notifyNotice(missingVoiceNotice);
       }
       utterance.onend = () => {
         if (playingKey === key) {
@@ -85,7 +101,7 @@ export function createTtsController({
       synth.speak(utterance);
       return { used: 'browser' };
     } catch {
-      onNotice('Text-to-speech playback failed in this browser.');
+      notifyNotice('Text-to-speech playback failed in this browser.');
       playingKey = null;
       loadingKey = null;
       notifyState();
@@ -156,7 +172,7 @@ export function createTtsController({
 
       if (ttsRes && ttsRes.status === 503) {
         backendUnavailable = true;
-        onNotice('Using browser speech playback (cloud TTS service is currently unavailable).');
+        notifyNotice('Using browser speech playback (cloud TTS service is currently unavailable).');
       }
     } catch {
       if (mySeq !== requestSeq) return { used: 'cancelled' };
@@ -168,9 +184,15 @@ export function createTtsController({
     return speakWithBrowser(clean, bcp47, key, { voice, missingVoiceNotice });
   };
 
+  const dispose = () => {
+    disposed = true;
+    stopAll();
+  };
+
   return {
     speak,
     stopAll,
+    dispose,
     getState: () => ({ playingKey, loadingKey, backendUnavailable })
   };
 }
