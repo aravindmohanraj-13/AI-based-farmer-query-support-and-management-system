@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { Sprout, LogOut, User, Globe, Bell, Menu, Settings, HelpCircle, Search, Sun, Moon, MessageSquare, AlertTriangle, X } from 'lucide-react';
 import { api } from '../services/api';
+import LogoutConfirmModal from './LogoutConfirmModal';
 
 export default function Navbar() {
   const { user, token, logout } = useAuth();
@@ -17,7 +18,27 @@ export default function Navbar() {
   const [dismissedEmergencyId, setDismissedEmergencyId] = useState(null);
   const [showBellDropdown, setShowBellDropdown] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
   const [globalSearch, setGlobalSearch] = useState('');
+
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
+    setLogoutError('');
+    try {
+      const result = await logout();
+      if (result?.error) {
+        setLogoutError(result.error);
+      }
+      setShowLogoutModal(false);
+      navigate('/login', { replace: true });
+    } catch {
+      setLogoutError(t('logout.errorFallback', 'Could not complete logout cleanly.'));
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   const profileRef = useRef(null);
   const bellRef = useRef(null);
@@ -140,15 +161,17 @@ export default function Navbar() {
         </div>
       )}
 
-      <nav className="bg-white border-b border-[#E5E7EB] px-6 py-4 flex items-center justify-between sticky top-0 z-40 h-20 shadow-sm font-sans">
+      <nav className="bg-white border-b border-[#E5E7EB] px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-40 h-16 sm:h-20 shadow-sm font-sans w-full max-w-full">
       
       {/* Brand logo & Mobile Drawer Toggle */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {user && (
           <button 
+            type="button"
             onClick={() => window.dispatchEvent(new CustomEvent('toggle-mobile-sidebar'))}
-            className="p-2.5 rounded-xl bg-[#F8FFF5] border border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9] md:hidden cursor-pointer shrink-0 transition"
+            className="p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#F8FFF5] border border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9] md:hidden cursor-pointer shrink-0 transition"
             title={t('navbar.toggleSidebar')}
+            aria-label={t('navbar.toggleSidebar')}
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -156,11 +179,11 @@ export default function Navbar() {
         
         {/* Welcome user message */}
         {user && (
-          <div className="hidden sm:flex flex-col">
-            <span className="text-sm font-bold text-[#1B4332]">
+          <div className="hidden sm:flex flex-col min-w-0">
+            <span className="text-sm font-bold text-[#1B4332] truncate">
               {getNavbarLabel('welcomeBack')}, {user.fullName.split(' ')[0]} 👋
             </span>
-            <span className="text-[10px] text-[#5F6F52] mt-0.5">
+            <span className="text-[10px] text-[#5F6F52] mt-0.5 truncate">
               {getNavbarLabel('subtitle')}
             </span>
           </div>
@@ -169,7 +192,7 @@ export default function Navbar() {
 
       {/* Center Search Bar */}
       {user && (
-        <div className="hidden md:flex items-center relative w-80 max-w-xs xl:w-96">
+        <div className="hidden lg:flex items-center relative w-72 xl:w-96 min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6F52]/60 w-4.5 h-4.5" />
           <input
             type="text"
@@ -182,15 +205,15 @@ export default function Navbar() {
       )}
 
       {/* Profile & Actions */}
-      <div className="flex items-center gap-4 relative">
+      <div className="flex items-center gap-2 sm:gap-3 relative shrink-0">
         
         {/* Language selector (always accessible in top nav) */}
-        <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FFF5] border border-[#C8E6C9] text-[#2E7D32] text-xs font-bold shadow-sm hover:border-[#2E7D32] transition">
+        <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 min-h-[40px] rounded-xl bg-[#F8FFF5] border border-[#C8E6C9] text-[#2E7D32] text-xs font-bold shadow-sm hover:border-[#2E7D32] transition max-w-[130px] sm:max-w-none">
           <Globe className="w-4 h-4 shrink-0 text-[#2E7D32]" />
           <select
             value={locale}
             onChange={(e) => changeLanguage(e.target.value)}
-            className="bg-transparent text-[#2E7D32] border-none outline-none cursor-pointer text-xs font-bold font-sans pr-1"
+            className="bg-transparent text-[#2E7D32] border-none outline-none cursor-pointer text-xs font-bold font-sans pr-0.5 sm:pr-1 max-w-[92px] sm:max-w-none truncate"
             title={t('common.selectLanguage')}
             aria-label={t('common.selectLanguage')}
           >
@@ -231,7 +254,7 @@ export default function Navbar() {
             </button>
 
             {showBellDropdown && (
-              <div className="absolute right-0 mt-3.5 w-80 bg-white border border-[#E5E7EB] rounded-2xl p-4 flex flex-col gap-3 text-xs shadow-xl z-50">
+              <div className="absolute right-0 mt-3.5 w-[calc(100vw-1.5rem)] max-w-xs sm:w-80 bg-white border border-[#E5E7EB] rounded-2xl p-4 flex flex-col gap-3 text-xs shadow-xl z-50">
                 {/* Emergency Alerts Section */}
                 {districtEmergencies.length > 0 && (
                   <div className="flex flex-col gap-2 border-b border-red-100 pb-3">
@@ -361,8 +384,9 @@ export default function Navbar() {
                 <div className="border-t border-[#E5E7EB] my-2" />
 
                 <button
-                  onClick={() => { setShowProfileDropdown(false); logout(); }}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-[#FFEBEE] hover:text-[#D32F2F] text-left cursor-pointer transition text-[#D32F2F]"
+                  type="button"
+                  onClick={() => { setShowProfileDropdown(false); setLogoutError(''); setShowLogoutModal(true); }}
+                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-[44px] rounded-xl hover:bg-[#FFEBEE] hover:text-[#D32F2F] text-left cursor-pointer transition text-[#D32F2F]"
                 >
                   <LogOut className="w-4 h-4 text-[#D32F2F]" />
                   <span>{getNavbarLabel('logout')}</span>
@@ -373,6 +397,14 @@ export default function Navbar() {
         ) : null}
       </div>
     </nav>
+
+    <LogoutConfirmModal
+      isOpen={showLogoutModal}
+      onCancel={() => { if (!isLoggingOut) setShowLogoutModal(false); }}
+      onConfirm={handleConfirmLogout}
+      isLoggingOut={isLoggingOut}
+      errorMessage={logoutError}
+    />
   </>
   );
 }

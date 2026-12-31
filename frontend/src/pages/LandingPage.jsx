@@ -264,7 +264,7 @@ export default function LandingPage() {
             {/* Mobile Language Selector */}
             <div className="flex flex-col gap-2 pt-1">
               <span className="text-[11px] font-bold uppercase text-[#5F6F52]">{tl('selectLanguage', 'Language')}</span>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {languageOptions.map((item) => (
                   <button
                     key={item.code}

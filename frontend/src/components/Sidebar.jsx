@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { API_BASE_URL } from '../config/apiConfig';
+import LogoutConfirmModal from './LogoutConfirmModal';
 import { motion } from 'framer-motion';
 import {
   HelpCircle, History, LayoutDashboard, Calendar,
@@ -10,13 +11,33 @@ import {
   ChevronLeft, ChevronRight, Menu, CloudRain, ShieldAlert,
   ShoppingBag, Leaf, Landmark, Sprout, Sparkles, BookOpen,
   BarChart3, Bell, Users, UserCog, MessageSquareMore, Database,
-  ShieldCheck, LogOut
+  ShieldCheck, LogOut, X
 } from 'lucide-react';
 
 export default function Sidebar() {
   const { user, logout } = useAuth();
   const { locale, t } = useI18n();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
+    setLogoutError('');
+    try {
+      const result = await logout();
+      if (result?.error) setLogoutError(result.error);
+      setShowLogoutModal(false);
+      setMobileOpen(false);
+      navigate('/login', { replace: true });
+    } catch {
+      setLogoutError(t('logout.errorFallback', 'Could not complete logout cleanly.'));
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   const [userAvatar, setUserAvatar] = useState('');
   useEffect(() => {
@@ -64,8 +85,15 @@ export default function Sidebar() {
 
   useEffect(() => {
     const handleMobileToggle = () => setMobileOpen(prev => !prev);
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
     window.addEventListener('toggle-mobile-sidebar', handleMobileToggle);
-    return () => window.removeEventListener('toggle-mobile-sidebar', handleMobileToggle);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('toggle-mobile-sidebar', handleMobileToggle);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -193,12 +221,15 @@ export default function Sidebar() {
       <motion.aside
         animate={{ width: isCollapsed ? 80 : 256 }}
         transition={{ type: 'spring', damping: 22, stiffness: 120 }}
-        className={`fixed md:relative inset-y-0 left-0 z-40 bg-white border-r border-[#E5E7EB] flex flex-col h-screen md:h-full overflow-hidden ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        role={mobileOpen ? 'dialog' : undefined}
+        aria-modal={mobileOpen ? 'true' : undefined}
+        aria-label={t('common.navigation', 'Navigation')}
+        className={`fixed md:relative inset-y-0 left-0 z-50 md:z-40 bg-white border-r border-[#E5E7EB] flex flex-col h-[100dvh] md:h-full overflow-hidden max-w-[85vw] ${mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'
           } transition-transform md:transition-none font-sans`}
       >
 
         {/* Header: Brand title or Toggle icon button */}
-        <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} px-4 border-b border-[#E5E7EB] h-20 shrink-0`}>
+        <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} px-4 border-b border-[#E5E7EB] h-16 sm:h-20 shrink-0`}>
           {!isCollapsed && (
             <div className="flex items-center gap-3 overflow-hidden">
               <div className="w-10 h-10 shrink-0 bg-[#E8F5E9] border border-[#C8E6C9] rounded-xl flex items-center justify-center shadow-inner">
@@ -219,10 +250,22 @@ export default function Sidebar() {
             </div>
           )}
 
+          {/* Mobile Drawer Close Button */}
           <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label={t('common.close', 'Close')}
+            className="w-10 h-10 rounded-xl bg-[#F8FFF5] border border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] flex items-center justify-center md:hidden cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggle}
             className="w-12 h-12 rounded-2xl bg-[#F8FFF5] border border-[#E5E7EB] text-[#5F6F52] hover:text-[#2E7D32] hover:border-[#C8E6C9] flex items-center justify-center transition shadow-sm shrink-0 cursor-pointer hidden md:flex"
             title={isCollapsed ? t('sidebar.expandSidebar') : t('sidebar.collapseSidebar')}
+            aria-label={isCollapsed ? t('sidebar.expandSidebar') : t('sidebar.collapseSidebar')}
           >
             <motion.div
               animate={{ rotate: isCollapsed ? 180 : 0 }}
@@ -330,7 +373,35 @@ export default function Sidebar() {
           </NavLink>
         </nav>
 
+        {/* Pinned Secure Logout Button (Desktop & Mobile Drawer) */}
+        <div className="p-3 border-t border-[#E5E7EB] shrink-0">
+          <button
+            type="button"
+            onClick={() => { setLogoutError(''); setShowLogoutModal(true); }}
+            aria-label={t('common.logout', 'Logout')}
+            className="group relative w-full flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-[#D32F2F] hover:bg-[#FFEBEE] border border-transparent hover:border-[#FFCDD2] transition-all cursor-pointer font-semibold text-xs"
+          >
+            <div className="w-8 h-8 flex items-center justify-center shrink-0 rounded-lg">
+              <LogOut className="w-4.5 h-4.5 text-[#D32F2F]" aria-hidden="true" />
+            </div>
+            {!isCollapsed && <span>{t('common.logout', 'Logout')}</span>}
+            {isCollapsed && (
+              <div className="absolute left-20 ml-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E5E7EB] text-[#D32F2F] text-[10px] font-bold tracking-wide whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-lg hidden md:block">
+                {t('common.logout', 'Logout')}
+              </div>
+            )}
+          </button>
+        </div>
+
       </motion.aside>
+
+      <LogoutConfirmModal
+        isOpen={showLogoutModal}
+        onCancel={() => { if (!isLoggingOut) setShowLogoutModal(false); }}
+        onConfirm={handleConfirmLogout}
+        isLoggingOut={isLoggingOut}
+        errorMessage={logoutError}
+      />
     </>
   );
 }

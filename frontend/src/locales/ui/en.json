@@ -162,5 +162,14 @@
     "notificationsTab": "Notifications",
     "securityTab": "Security",
     "saveFailed": "Failed to save profile changes."
+  },
+  "logout": {
+    "confirmTitle": "Confirm Logout",
+    "confirmMessage": "Are you sure you want to log out?",
+    "dataSafeNote": "Your account, advisory history, and saved farm records remain safe.",
+    "cancelBtn": "Cancel",
+    "logoutBtn": "Logout",
+    "loggingOut": "Logging out...",
+    "errorFallback": "Could not confirm server logout, but your local session has been cleared."
   }
 }

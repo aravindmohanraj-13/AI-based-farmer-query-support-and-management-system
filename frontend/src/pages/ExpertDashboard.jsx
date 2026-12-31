@@ -1102,7 +1102,7 @@ export default function ExpertDashboard() {
                       <span className="font-bold expert-text-primary">{q.farmer_name}</span>
                       <span className="expert-text-secondary">{q.farmerProfile?.district}</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-[10px] bg-white p-3 rounded-xl border border-[#DCEFD9] font-mono expert-text-primary">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10px] bg-white p-3 rounded-xl border border-[#DCEFD9] font-mono expert-text-primary">
                       <div>Soil Type: <span className="font-bold text-[#2E7D32]">{q.farmerProfile?.soilType}</span></div>
                       <div>Crop: <span className="font-bold text-[#2E7D32]">{q.farmerProfile?.primaryCrop}</span></div>
                       <div>Irrigation: <span className="font-bold text-[#2E7D32]">{q.farmerProfile?.irrigationType}</span></div>

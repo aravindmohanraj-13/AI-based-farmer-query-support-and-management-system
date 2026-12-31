@@ -39,15 +39,27 @@ import { ThemeProvider } from './contexts/ThemeContext';
 function ProtectedRoute({ children, allowedRoles }) {
   const { user, token, loading } = useAuth();
 
+  // Prevent browser back-button / bfcache from exposing authenticated pages after logout
+  React.useEffect(() => {
+    const handlePageShow = (event) => {
+      const storedToken = localStorage.getItem('agri_jwt_token');
+      if ((event.persisted || !storedToken) && !storedToken) {
+        window.location.replace('/login');
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
+
   if (loading) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
+      <div className="flex h-[100dvh] w-full items-center justify-center bg-slate-50">
         <div className="w-12 h-12 rounded-full border-4 border-slate-200 border-t-green-600 animate-spin"></div>
       </div>
     );
   }
 
-  if (!user || !token) {
+  if (!user || !token || !localStorage.getItem('agri_jwt_token')) {
     return <Navigate to="/login" replace />;
   }
 
@@ -92,11 +104,11 @@ function AppDashboardRedirect() {
 // Inner App with routing layout
 function AppRoutes() {
   const renderDashboardLayout = (Component) => (
-    <div className="min-h-screen flex flex-col h-screen overflow-hidden">
+    <div className="min-h-screen h-[100dvh] flex flex-col overflow-hidden w-full max-w-full">
       <Navbar />
-      <div className="flex-1 flex flex-row overflow-hidden">
+      <div className="flex-1 flex flex-row overflow-hidden min-w-0">
         <Sidebar />
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto bg-slate-50">
+        <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden bg-slate-50">
           <Component />
         </main>
       </div>
