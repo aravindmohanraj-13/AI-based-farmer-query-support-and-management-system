@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS queries (
   crop VARCHAR(255) DEFAULT '',
   language VARCHAR(50) DEFAULT 'en',
   voice VARCHAR(255) DEFAULT '',
-  image VARCHAR(255) DEFAULT '',
+  image LONGTEXT DEFAULT NULL,
   domain VARCHAR(255) DEFAULT '',
   category VARCHAR(255) DEFAULT '',
   intent VARCHAR(255) DEFAULT '',

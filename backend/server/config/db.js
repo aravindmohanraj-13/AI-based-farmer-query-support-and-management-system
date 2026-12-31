@@ -179,7 +179,7 @@ const initializeTables = async () => {
       query TEXT NOT NULL,
       query_text TEXT DEFAULT NULL,
       voice VARCHAR(255) DEFAULT '',
-      image VARCHAR(255) DEFAULT '',
+      image LONGTEXT DEFAULT NULL,
       domain VARCHAR(255) DEFAULT '',
       intent VARCHAR(255) DEFAULT '',
       complexity VARCHAR(255) DEFAULT 'Simple',
@@ -648,6 +648,13 @@ const initializeTables = async () => {
   try {
     await pool.execute(`ALTER TABLE queries ADD COLUMN expert_responded_at TIMESTAMP NULL DEFAULT NULL`);
   } catch (e) {}
+
+  // Ensure queries.image can store compressed base64 plant photos (fixes ER_DATA_TOO_LONG on VARCHAR(255))
+  try {
+    await pool.execute(`ALTER TABLE queries MODIFY COLUMN image LONGTEXT DEFAULT NULL`);
+  } catch (e) {
+    console.warn('⚠️ queries.image LONGTEXT migration note:', e.message);
+  }
 
   // Seed default Seeds if table is empty
   try {
