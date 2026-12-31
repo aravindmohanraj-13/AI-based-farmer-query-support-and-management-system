@@ -10,7 +10,7 @@ import {
   CloudRain, Sprout, Calendar, TrendingUp, HelpCircle,
   ShieldAlert, Sparkles, CheckCircle2, ChevronRight,
   TrendingDown, Info, DollarSign, Landmark, MessageSquare,
-  Building2, Store, MapPin, Phone, Copy, Check, X, ShieldCheck, Award
+  Building2, Store, MapPin, Phone, Copy, Check, X, ShieldCheck, Award, Flower2
 } from 'lucide-react';
 
 export default function FarmerDashboard() {
@@ -156,6 +156,13 @@ export default function FarmerDashboard() {
               className="h-10 px-5 rounded-xl bg-white border border-[#E5E7EB] text-[#1B4332] hover:bg-[#F8FFF5] hover:border-[#2E7D32] flex items-center justify-center text-xs font-bold transition-all shadow-sm"
             >
               {t('dashboard.analyzeCrops')}
+            </Link>
+            <Link
+              to="/flower-intelligence"
+              className="h-10 px-4 rounded-xl bg-emerald-50 border border-emerald-200 text-[#1B4332] hover:bg-[#2E7D32] hover:text-white flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm"
+            >
+              <Flower2 className="w-3.5 h-3.5" />
+              <span>{t('sidebar.flowerIntelligence', 'Flower Intelligence')}</span>
             </Link>
             <Link
               to="/feedback"
@@ -501,6 +508,13 @@ export default function FarmerDashboard() {
             <p className="text-xs text-[#5F6F52] leading-relaxed mb-3">
               Help us improve AgriSaarthi AI and farmer support services with your suggestions or experience.
             </p>
+            <Link
+              to="/flower-intelligence"
+              className="h-10 px-4 rounded-xl bg-emerald-50 border border-emerald-200 text-[#1B4332] hover:bg-[#2E7D32] hover:text-white flex items-center gap-1.5 text-xs font-bold transition-all shadow-sm"
+            >
+              <Flower2 className="w-3.5 h-3.5" />
+              <span>{t('sidebar.flowerIntelligence', 'Flower Intelligence')}</span>
+            </Link>
             <Link
               to="/feedback"
               className="h-9 px-4 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-bold flex items-center justify-center gap-1.5 self-start transition-all shadow-sm"

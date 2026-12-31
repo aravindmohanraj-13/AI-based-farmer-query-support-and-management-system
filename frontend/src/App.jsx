@@ -28,6 +28,9 @@ import FarmerNotifications from './pages/FarmerNotifications';
 import BuyerDashboard from './pages/BuyerDashboard';
 import CropRecommendation from './pages/CropRecommendation';
 import SeedAvailability from './pages/SeedAvailability';
+import ExploreFlowers from './pages/flowers/ExploreFlowers';
+import FlowerRecommendations from './pages/flowers/FlowerRecommendations';
+import FlowerGuideDetail from './pages/flowers/FlowerGuideDetail';
 
 // Layout wrappers
 import Navbar from './components/Navbar';
@@ -253,6 +256,30 @@ function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={['farmer']}>
             {renderDashboardLayout(CropRecommendation)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(ExploreFlowers)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/recommendations"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(FlowerRecommendations)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/guides/:slug"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(FlowerGuideDetail)}
           </ProtectedRoute>
         }
       />

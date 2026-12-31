@@ -11,7 +11,7 @@ import {
   ChevronLeft, ChevronRight, Menu, CloudRain, ShieldAlert,
   ShoppingBag, Leaf, Landmark, Sprout, Sparkles, BookOpen,
   BarChart3, Bell, Users, UserCog, MessageSquareMore, Database,
-  ShieldCheck, LogOut, X
+  ShieldCheck, LogOut, X, Flower2
 } from 'lucide-react';
 
 export default function Sidebar() {
@@ -154,6 +154,7 @@ export default function Sidebar() {
         { to: '/advisory', label: 'AI Advisory', icon: HelpCircle, exact: true },
         { to: '/history', label: 'Advisory History', icon: History },
         { to: '/seeds', label: 'Seed Availability', icon: Sprout },
+        { to: '/flower-intelligence', label: 'Flower & Plant Intelligence', icon: Flower2 },
         { to: '/crop-recommendation', label: 'Crop Recommendation', icon: Leaf },
         { to: '/weather', label: 'Weather Forecast', icon: CloudRain },
         { to: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
@@ -178,6 +179,7 @@ export default function Sidebar() {
       'Advisory History': 'sidebar.advisoryHistory',
       'Seed Availability': 'sidebar.seedAvailability',
       'Seed Management': 'sidebar.seedManagement',
+      'Flower & Plant Intelligence': 'sidebar.flowerIntelligence',
       'Assigned Queries': 'sidebar.assignedQueries',
       'Crop Recommendation': 'sidebar.cropRecommendation',
       'Disease Detection': 'sidebar.diseaseDetection',
