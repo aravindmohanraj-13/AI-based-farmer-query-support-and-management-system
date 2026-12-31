@@ -145,15 +145,27 @@ export function matchFlowerCropCatalog(rawResult, flowerCrops = [], flowerVariet
 /**
  * Enforce strict scientific confidence rules server-side (never blindly trust raw LLM claims).
  */
-export function calibrateIdentificationResult(raw, { qualityWarnings = [], language = 'en', catalogCrops = [], catalogVarieties = [] } = {}) {
-  const clamp = (v) => {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return 0;
-    return Math.max(0, Math.min(100, Math.round(n)));
-  };
+export function normalizeConfidencePercent(v) {
+  if (v === undefined || v === null || v === '') return 0;
+  // Respect explicit percentage indicator (e.g., "0.5%" stays 1%, NOT 50%)
+  if (typeof v === 'string') {
+    const trimmed = v.trim();
+    if (trimmed.endsWith('%')) {
+      const pctNum = Number(trimmed.slice(0, -1).trim());
+      if (!Number.isFinite(pctNum) || pctNum <= 0) return 0;
+      return Math.max(0, Math.min(100, Math.round(pctNum)));
+    }
+  }
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  // Normalize Gemini decimal confidence values (0 < n <= 1) into 0–100 percentages
+  const pct = n <= 1 ? n * 100 : n;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
 
-  const speciesConfidence = clamp(raw?.speciesConfidence);
-  const rawVarietyConfidence = clamp(raw?.varietyConfidence);
+export function calibrateIdentificationResult(raw, { qualityWarnings = [], language = 'en', catalogCrops = [], catalogVarieties = [] } = {}) {
+  const speciesConfidence = normalizeConfidencePercent(raw?.speciesConfidence);
+  const rawVarietyConfidence = normalizeConfidencePercent(raw?.varietyConfidence);
   const isPlant = raw?.isPlant !== false && String(raw?.imageQuality || '') !== 'NotAPlant';
 
   // Strict variety guardrail: only report variety if visually distinguishable AND >= 65%

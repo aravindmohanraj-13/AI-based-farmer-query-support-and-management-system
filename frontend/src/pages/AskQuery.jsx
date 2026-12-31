@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
+import { createTtsController } from '../utils/ttsPlayback';
 import { API_BASE_URL } from '../config/apiConfig';
 import { 
   Mic, MicOff, Camera, Image as ImageIcon, Send, Sparkles, CheckCircle2, 
@@ -130,6 +131,20 @@ export default function AskQuery() {
   const [playingKey, setPlayingKey] = useState(null);
   const [loadingTtsKey, setLoadingTtsKey] = useState(null);
   const audioPlayerRef = useRef(null);
+  const ttsControllerRef = useRef(null);
+  const getTtsController = () => {
+    if (!ttsControllerRef.current) {
+      ttsControllerRef.current = createTtsController({
+        fetchTts: (txt, lang) => api.textToSpeech(txt, lang, ttsVoice, token),
+        onStateChange: ({ playingKey: pk, loadingKey: lk }) => {
+          setPlayingKey(pk);
+          setLoadingTtsKey(lk);
+        },
+        onNotice: (msg) => setVoiceInfoNotice(msg)
+      });
+    }
+    return ttsControllerRef.current;
+  };
 
   // Response State
   const [submitting, setSubmitting] = useState(false);
@@ -171,6 +186,9 @@ export default function AskQuery() {
 
     return () => {
       stopRecordingCleanup();
+      if (ttsControllerRef.current) {
+        ttsControllerRef.current.dispose();
+      }
       stopAllAudioPlayback();
     };
   }, []);
@@ -198,6 +216,9 @@ export default function AskQuery() {
   };
 
   const stopAllAudioPlayback = () => {
+    if (ttsControllerRef.current) {
+      ttsControllerRef.current.stopAll();
+    }
     if (audioPlayerRef.current) {
       try {
         audioPlayerRef.current.pause();
@@ -622,7 +643,10 @@ export default function AskQuery() {
       return;
     }
 
-    stopAllAudioPlayback();
+    if (audioPlayerRef.current) {
+      try { audioPlayerRef.current.pause(); audioPlayerRef.current.src = ''; } catch {}
+      audioPlayerRef.current = null;
+    }
     setVoiceInfoNotice('');
 
     const clean = cleanTextForSpeech(text);
@@ -632,37 +656,20 @@ export default function AskQuery() {
       clean,
       langHint || (voiceLang !== 'auto' ? voiceLang : (locale || 'en'))
     );
+    const bcp47 = getBcp47ForLang(targetLang);
+    const matchedVoice = supportsBrowserTTS ? pickBestBrowserVoice(bcp47) : null;
+    const missingVoiceNotice = !matchedVoice && targetLang !== 'en'
+      ? `Playing via browser speech (${bcp47}). Install the ${getLangLabel(targetLang)} voice pack in your device settings for clearer local pronunciation if needed.`
+      : '';
 
-    setLoadingTtsKey(key);
-    try {
-      const ttsRes = await api.textToSpeech(clean, targetLang, ttsVoice, token);
-      if (ttsRes && ttsRes.success && ttsRes.audioBase64) {
-        const audioUrl = `data:${ttsRes.mimeType || 'audio/mp3'};base64,${ttsRes.audioBase64}`;
-        const player = new Audio(audioUrl);
-        audioPlayerRef.current = player;
-        setLoadingTtsKey(null);
-        setPlayingKey(key);
-
-        player.onended = () => {
-          setPlayingKey(null);
-          audioPlayerRef.current = null;
-        };
-        player.onerror = () => {
-          audioPlayerRef.current = null;
-          speakWithBrowserTTS(clean, targetLang, key);
-        };
-        player.play().catch(() => {
-          audioPlayerRef.current = null;
-          speakWithBrowserTTS(clean, targetLang, key);
-        });
-        return;
-      }
-    } catch (e) {
-      // Fall through to browser TTS seamlessly
-    }
-
-    setLoadingTtsKey(null);
-    speakWithBrowserTTS(clean, targetLang, key);
+    await getTtsController().speak({
+      text: clean,
+      targetLang,
+      bcp47,
+      key,
+      voice: matchedVoice,
+      missingVoiceNotice
+    });
   };
 
   const buildResultSpeechText = (res) => {

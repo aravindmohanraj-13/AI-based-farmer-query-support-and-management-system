@@ -1688,7 +1688,12 @@ export const api = {
         headers: getHeaders(token),
         body: JSON.stringify({ text, language, voice })
       });
-      const data = await res.json();
+      let data = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = { success: false, error: 'Text-to-speech service returned an unreadable response.' };
+      }
       return { ...data, status: res.status };
     } catch (e) {
       console.error('textToSpeech error:', e);

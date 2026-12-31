@@ -116,6 +116,8 @@ export default function MultiPhotoUploader({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           capture="environment"
+          aria-label={t('flowerIntel.takePhoto', 'Take Photo')}
+          data-testid="plant-camera-input"
           className="hidden"
           onChange={(e) => handleFiles(e.target.files)}
         />
@@ -124,6 +126,8 @@ export default function MultiPhotoUploader({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           multiple={maxPhotos > 1}
+          aria-label={singleLabel || t('flowerIntel.uploadPhotos', 'Upload Photos')}
+          data-testid="plant-gallery-input"
           className="hidden"
           onChange={(e) => handleFiles(e.target.files)}
         />
