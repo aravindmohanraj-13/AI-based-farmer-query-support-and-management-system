@@ -120,7 +120,9 @@ export function validateLgdRows(rows, type, { allowAllStates = false } = {}) {
       state = {
         id: `state_${slugify(rawStateName || rawStateCode).slice(0, 20)}`,
         lgd_code: rawStateCode || `EXT-${slugify(rawStateName).toUpperCase().slice(0, 10)}`,
-        name_en: rawStateName || rawStateCode
+        name_en: rawStateName || rawStateCode,
+        iso_code: `IN-${slugify(rawStateName || rawStateCode).toUpperCase().slice(0, 6)}`,
+        isExternal: true
       };
     }
 
@@ -137,7 +139,16 @@ export function validateLgdRows(rows, type, { allowAllStates = false } = {}) {
         return;
       }
       seenCodes.add(lgdCode);
-      normalized.push({ stateId: state.id, lgdCode, nameEn, headquarters });
+      normalized.push({
+        stateId: state.id,
+        stateLgdCode: state.lgd_code,
+        stateName: state.name_en,
+        stateIsoCode: state.iso_code || 'IN',
+        isExternalState: Boolean(state.isExternal),
+        lgdCode,
+        nameEn,
+        headquarters
+      });
     } else if (type === 'taluks') {
       const districtCode = pick(row, ['district_lgd_code', 'district_code']);
       const districtName = pick(row, ['district_name', 'district_name_en']);
@@ -219,6 +230,15 @@ export async function importLgdCsvRows(rows, type, { dryRun = true, pool = null,
 
   if (type === 'districts') {
     for (const r of report.normalized) {
+      // Ensure parent state row exists when importing non-South-India states (allowAllStates=true)
+      if (r.isExternalState) {
+        await pool.execute(
+          `INSERT INTO states (id, lgd_code, country_code, name_en, iso_code, entity_type, source_id, active_flag)
+           VALUES (?, ?, 'IN', ?, ?, 'state', 'src_lgd', 1)
+           ON DUPLICATE KEY UPDATE active_flag = 1`,
+          [r.stateId, r.stateLgdCode, r.stateName, r.stateIsoCode]
+        );
+      }
       const id = `dist_${r.stateId.replace('state_', '')}_${slugify(r.nameEn)}`;
       await pool.execute(
         `INSERT INTO districts (id, state_id, lgd_code, name_en, headquarters, source_id, active_flag)

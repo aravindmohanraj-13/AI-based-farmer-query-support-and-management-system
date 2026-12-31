@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import { useI18n } from '../../contexts/I18nContext';
 import LocationPicker from '../../components/flower/LocationPicker';
 import FlowerCompareModal from '../../components/flower/FlowerCompareModal';
+import FlowerIntelNav from '../../components/flower/FlowerIntelNav';
 import {
   Compass, ArrowLeft, Award, BookOpen, GitCompare,
   AlertTriangle, CheckCircle2, RefreshCw, ExternalLink
@@ -73,6 +74,7 @@ export default function FlowerRecommendations() {
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5 w-full min-w-0">
+      <FlowerIntelNav />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link to="/flower-intelligence" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2E7D32] hover:underline">
           <ArrowLeft className="w-4 h-4" />

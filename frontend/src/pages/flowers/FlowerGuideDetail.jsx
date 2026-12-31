@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useI18n } from '../../contexts/I18nContext';
+import FlowerIntelNav from '../../components/flower/FlowerIntelNav';
 import {
   ArrowLeft, Award, BookOpen, ExternalLink, Volume2, VolumeX,
   AlertTriangle, ShieldAlert, Droplets, Sun, RefreshCw
@@ -84,6 +85,7 @@ export default function FlowerGuideDetail() {
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-5 w-full min-w-0">
+      <FlowerIntelNav />
       <Link to="/flower-intelligence" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2E7D32] hover:underline w-fit">
         <ArrowLeft className="w-4 h-4" />
         <span>{t('flowerIntel.backToExplore', 'Back to Explore Flowers')}</span>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useI18n } from '../../contexts/I18nContext';
 import FlowerCompareModal from '../../components/flower/FlowerCompareModal';
+import FlowerIntelNav from '../../components/flower/FlowerIntelNav';
 import {
   Flower2, Search, Compass, BookOpen, GitCompare, Award,
   ChevronRight, RefreshCw, AlertCircle, Droplets, Sun
@@ -80,6 +81,7 @@ export default function ExploreFlowers() {
 
   return (
     <div className="max-w-6xl mx-auto flex flex-col gap-5 w-full min-w-0">
+      <FlowerIntelNav />
       {/* Header */}
       <div className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-6 shadow-sm flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

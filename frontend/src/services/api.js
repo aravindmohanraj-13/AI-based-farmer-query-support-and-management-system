@@ -2088,5 +2088,260 @@ export const api = {
     } catch (e) {
       return { success: false, items: [], message: e.message };
     }
+  },
+
+  // Phase 4–7: AI Plant Identification, Disease Diagnosis, Fertilizer Calculator, Farms & Recovery
+  identifyPlant: async (payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/identify`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  listPlantIdentifications: async (token, limit = 50) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/identifications?limit=${encodeURIComponent(limit)}`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  getPlantIdentificationById: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/identifications/${encodeURIComponent(id)}`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  correctPlantIdentification: async (id, payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/identifications/${encodeURIComponent(id)}/correct`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  deletePlantIdentification: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/identifications/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  diagnosePlantHealth: async (payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/diagnose`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  listPlantHealthReports: async (token, limit = 50) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/health-reports?limit=${encodeURIComponent(limit)}`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  deletePlantHealthReport: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/health-reports/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  calculateFertilizer: async (payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/calculate-fertilizer`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  listFertilizerHistory: async (token, limit = 50) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/fertilizer-history?limit=${encodeURIComponent(limit)}`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  deleteFertilizerHistory: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/fertilizer-history/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  listFlowerFarms: async (token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/farms`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  createFlowerFarm: async (payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/farms`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  deleteFlowerFarm: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/farms/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  listRecoveryPlans: async (token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/recovery-plans`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, data: [], message: e.message };
+    }
+  },
+
+  createRecoveryPlan: async (payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/recovery-plans`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  getRecoveryPlanById: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/recovery-plans/${encodeURIComponent(id)}`, {
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  updateRecoveryPlan: async (id, payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/recovery-plans/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  toggleRecoveryTask: async (planId, taskId, isCompleted, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/recovery-plans/${encodeURIComponent(planId)}/tasks/${encodeURIComponent(taskId)}`, {
+        method: 'PATCH',
+        headers: getHeaders(token),
+        body: JSON.stringify({ isCompleted })
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  addRecoveryProgress: async (planId, payload, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/recovery-plans/${encodeURIComponent(planId)}/progress`, {
+        method: 'POST',
+        headers: getHeaders(token),
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
+  },
+
+  deleteRecoveryPlan: async (id, token) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/plant-intel/recovery-plans/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getHeaders(token)
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message };
+    }
   }
 };

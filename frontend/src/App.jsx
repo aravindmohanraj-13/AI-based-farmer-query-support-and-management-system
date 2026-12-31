@@ -31,6 +31,12 @@ import SeedAvailability from './pages/SeedAvailability';
 import ExploreFlowers from './pages/flowers/ExploreFlowers';
 import FlowerRecommendations from './pages/flowers/FlowerRecommendations';
 import FlowerGuideDetail from './pages/flowers/FlowerGuideDetail';
+import IdentifyMyPlant from './pages/flowers/IdentifyMyPlant';
+import IdentificationHistory from './pages/flowers/IdentificationHistory';
+import DiagnosePlantDisease from './pages/flowers/DiagnosePlantDisease';
+import FertilizerCalculator from './pages/flowers/FertilizerCalculator';
+import RecoveryDashboard from './pages/flowers/RecoveryDashboard';
+import MyFlowerFarms from './pages/flowers/MyFlowerFarms';
 
 // Layout wrappers
 import Navbar from './components/Navbar';
@@ -280,6 +286,54 @@ function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={['farmer']}>
             {renderDashboardLayout(FlowerGuideDetail)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/identify"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(IdentifyMyPlant)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/diagnose"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(DiagnosePlantDisease)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/calculator"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(FertilizerCalculator)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/recovery"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(RecoveryDashboard)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/farms"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(MyFlowerFarms)}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/flower-intelligence/history"
+        element={
+          <ProtectedRoute allowedRoles={['farmer']}>
+            {renderDashboardLayout(IdentificationHistory)}
           </ProtectedRoute>
         }
       />

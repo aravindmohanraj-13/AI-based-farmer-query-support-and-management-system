@@ -138,7 +138,7 @@ export class GeminiProvider extends AIProvider {
     return err;
   }
 
-  buildContents({ userText, conversationHistory = [], farmerContext = {}, retrievedDocs = [], inlineImage = null }) {
+  buildContents({ userText, conversationHistory = [], farmerContext = {}, retrievedDocs = [], inlineImage = null, inlineImages = [] }) {
     const contents = [];
 
     const recentHistory = Array.isArray(conversationHistory) ? conversationHistory.slice(-10) : [];
@@ -174,13 +174,21 @@ export class GeminiProvider extends AIProvider {
     parts.push(`Farmer question:\n${userText}`);
 
     const userParts = [{ text: parts.join('\n\n') }];
-    if (inlineImage?.data && inlineImage?.mimeType) {
-      userParts.push({
-        inline_data: {
-          mime_type: inlineImage.mimeType,
-          data: inlineImage.data
+    const imageList = Array.isArray(inlineImages) && inlineImages.length > 0
+      ? inlineImages
+      : (inlineImage ? [inlineImage] : []);
+    for (const img of imageList) {
+      if (img?.data && img?.mimeType) {
+        if (img.part) {
+          userParts.push({ text: `[Photo part label: ${img.part}]` });
         }
-      });
+        userParts.push({
+          inline_data: {
+            mime_type: img.mimeType,
+            data: img.data
+          }
+        });
+      }
     }
 
     contents.push({ role: 'user', parts: userParts });
@@ -228,7 +236,9 @@ export class GeminiProvider extends AIProvider {
       );
 
       const duration = Date.now() - startTime;
-      const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const content = (response.data?.candidates?.[0]?.content?.parts || [])
+        .map(p => (typeof p?.text === 'string' ? p.text : ''))
+        .join('');
       console.log(`[GeminiProvider] generateContent ok | model=${activeModel} | durationMs=${duration}`);
       return content;
     } catch (error) {
@@ -519,6 +529,181 @@ Respond ONLY with a valid JSON object matching this exact schema:
       retrievedDocs,
       conversationHistory: options.conversationHistory || []
     });
+  }
+
+  async identifyPlantImages(photos = [], options = {}) {
+    if (!Array.isArray(photos) || photos.length === 0) {
+      const err = new Error('At least one plant or flower photograph is required.');
+      err.code = 'AI_INVALID_REQUEST';
+      throw err;
+    }
+
+    const language = options.language || 'en';
+    const notes = String(options.notes || '').trim().slice(0, 500);
+    const langLabels = {
+      en: 'English',
+      ta: 'Tamil (தமிழ்)',
+      te: 'Telugu (తెలుగు)',
+      kn: 'Kannada (ಕನ್ನಡ)',
+      ml: 'Malayalam (മലയാളം)',
+      hi: 'Hindi (हिन्दी)',
+      tanglish: 'Tanglish (Tamil written in English letters)'
+    };
+    const langLabel = langLabels[language] || 'English';
+
+    const prompt = `You are a careful South Indian botanical & floriculture identification assistant.
+Analyze the provided ${photos.length} photograph(s) of the SAME plant/flower.
+${notes ? `Farmer note: "${notes}"` : ''}
+
+Strict scientific honesty rules:
+1. Identify the flower/plant common name and scientific name if visually supported.
+2. NEVER confidently claim a specific variety (e.g., Madurai Malli vs Gundumalli, or Arka Prajwal vs another tuberose) unless the photographs clearly show distinguishing variety-level traits. If uncertain, set "varietyDistinguishable": false, "varietyGuess": null, and "varietyConfidence": 0.
+3. Give honest calibrated confidence scores (0-100). If blurry, dark, distant, occluded, or not a plant, give low confidence (<60) and set "needsMorePhotos": true.
+4. Provide 1-3 alternative possible identifications when applicable.
+5. Write "explanation", "followUpPrompt", and "requestedPhotos" in simple farmer-friendly language using: ${langLabel}.
+6. Never claim 100% laboratory certainty.
+
+Return ONLY a valid JSON object matching this exact schema:
+{
+  "isPlant": true,
+  "imageQuality": "Good" | "Poor" | "Blurry" | "Dark" | "NotAPlant",
+  "flowerName": "Common flower/plant name or Unknown",
+  "plantName": "Plant name or Unknown",
+  "scientificName": "Latin binomial or Unknown",
+  "plantFamily": "Botanical family name or Unknown",
+  "plantCategory": "jasmine | rose | marigold | loose_flower | cut_flower | aquatic | ornamental | other | unknown",
+  "speciesConfidence": 0,
+  "varietyDistinguishable": false,
+  "varietyGuess": null,
+  "varietyConfidence": 0,
+  "alternatives": [
+    { "name": "Alternative name", "scientificName": "Latin name or null", "reason": "Why it could match" }
+  ],
+  "observedParts": ["flower", "leaf"],
+  "explanation": "Simple farmer-friendly explanation in ${langLabel}",
+  "needsMorePhotos": false,
+  "requestedPhotos": ["Open flower close-up in daylight"],
+  "followUpPrompt": "Polite request for additional photos or null"
+}`;
+
+    const inlineImages = photos.map(p => ({
+      mimeType: p.mimeType,
+      data: p.data,
+      part: p.part || 'unknown'
+    }));
+
+    const contents = this.buildContents({
+      userText: prompt,
+      inlineImages
+    });
+
+    const parsed = await this.generateJSON(contents, {
+      systemPrompt: AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+      temperature: 0.2,
+      maxTokens: 1400,
+      timeout: 35000
+    });
+
+    if (parsed && typeof parsed === 'object') {
+      return {
+        ...parsed,
+        diagnostics: {
+          provider: 'Gemini',
+          model: this.getModel()
+        }
+      };
+    }
+
+    const err = new Error('Unable to identify the plant right now. Please try uploading clearer photographs.');
+    err.code = 'AI_SERVICE_UNAVAILABLE';
+    throw err;
+  }
+
+  async diagnosePlantImages(photos = [], options = {}) {
+    if (!Array.isArray(photos) || photos.length === 0) {
+      const err = new Error('At least one photograph is required for plant health assessment.');
+      err.code = 'AI_INVALID_REQUEST';
+      throw err;
+    }
+
+    const language = options.language || 'en';
+    const plantName = String(options.plantName || '').trim();
+    const answers = options.answers || {};
+    const langLabels = {
+      en: 'English', ta: 'Tamil (தமிழ்)', te: 'Telugu (తెలుగు)',
+      kn: 'Kannada (ಕನ್ನಡ)', ml: 'Malayalam (മലയാളം)', hi: 'Hindi (हिन्दी)',
+      tanglish: 'Tanglish (Tamil written in English letters)'
+    };
+    const langLabel = langLabels[language] || 'English';
+
+    const answerLines = [];
+    const duration = answers.startedWhen || answers.duration;
+    const affectedPart = answers.affectedPart || answers.wholePlantAffected;
+    const spreading = answers.spreadPattern || answers.isSpreading;
+    const irrigation = answers.irrigationFreq || answers.irrigationRegular;
+    const weather = answers.recentWeather;
+    const priorTreatment = answers.recentSprays || answers.previousTreatment;
+    if (duration) answerLines.push(`Symptom duration / started: ${String(duration).slice(0, 200)}`);
+    if (affectedPart) answerLines.push(`Affected plant parts: ${String(affectedPart).slice(0, 200)}`);
+    if (weather) answerLines.push(`Recent weather / rain / humidity: ${String(weather).slice(0, 200)}`);
+    if (spreading) answerLines.push(`Spreading pattern: ${String(spreading).slice(0, 200)}`);
+    if (irrigation) answerLines.push(`Watering / drainage condition: ${String(irrigation).slice(0, 200)}`);
+    if (answers.lastFertilizer) answerLines.push(`Last fertilizer applied: ${String(answers.lastFertilizer).slice(0, 200)}`);
+    if (answers.plantAge) answerLines.push(`Plant age / stage: ${String(answers.plantAge).slice(0, 200)}`);
+    if (priorTreatment) answerLines.push(`Recent sprays / treatments: ${String(priorTreatment).slice(0, 200)}`);
+
+    const prompt = `You are a careful agricultural plant health advisor specializing in South Indian flowers.
+Assess the provided ${photos.length} photograph(s) for possible fungal, bacterial, viral, pest, nutrient deficiency, water stress, or heat stress issues.
+${plantName ? `Farmer-indicated / identified plant: ${plantName}` : ''}
+${answerLines.length > 0 ? `Farmer follow-up details:\n${answerLines.join('\n')}` : 'No follow-up symptom details provided yet.'}
+
+Strict scientific safety rules:
+1. NEVER present an uncertain visual assessment as a confirmed diagnosis. Always describe it as a "possible" issue requiring expert/lab confirmation when uncertain.
+2. NEVER invent pesticide/fungicide chemical dosages or unsafe tank mixtures. Prioritize cultural, sanitation, physical, biological, and Integrated Pest Management (IPM) steps first.
+3. For any chemical mention, advise checking CIBRC-registered labels, waiting periods, PPE, and local KVK/horticulture officer guidance.
+4. Ask relevant follow-up questions if details are missing.
+5. Write human-readable fields clearly in: ${langLabel}.
+
+Return ONLY a valid JSON object matching this schema:
+{
+  "plantName": "Plant name or Unknown",
+  "imageQuality": "Good" | "Poor" | "Blurry" | "Dark" | "NotAPlant",
+  "isHealthyLooking": false,
+  "possibleProblem": "Possible issue name or Healthy-looking",
+  "issueType": "fungal | bacterial | viral | pest | nutrient_deficiency | water_stress | heat_stress | healthy | inconclusive",
+  "confidence": 0,
+  "severity": "Low" | "Moderate" | "High" | "Uncertain",
+  "observedSymptoms": ["Visible symptom 1"],
+  "likelyCauses": ["Likely contributing factor"],
+  "immediateActions": ["Safe immediate cultural/sanitation action"],
+  "preventiveActions": ["Preventive step"],
+  "treatmentOptions": [
+    { "type": "cultural | biological | ipm | chemical_note", "summary": "Actionable guidance without invented dosages" }
+  ],
+  "monitoringNotes": ["What to observe over the next 3-7 days"],
+  "followUpQuestions": ["Question for farmer if details missing"],
+  "needsExpertConfirmation": true
+}`;
+
+    const inlineImages = photos.map(p => ({ mimeType: p.mimeType, data: p.data, part: p.part || 'unknown' }));
+    const contents = this.buildContents({ userText: prompt, inlineImages });
+    const parsed = await this.generateJSON(contents, {
+      systemPrompt: AGRISAARTHI_SYSTEM_INSTRUCTIONS,
+      temperature: 0.2,
+      maxTokens: 1600,
+      timeout: 35000
+    });
+
+    if (parsed && typeof parsed === 'object') {
+      return {
+        ...parsed,
+        diagnostics: { provider: 'Gemini', model: this.getModel() }
+      };
+    }
+
+    const err = new Error('Unable to analyze plant health right now. Please try uploading clearer photographs.');
+    err.code = 'AI_SERVICE_UNAVAILABLE';
+    throw err;
   }
 
   async analyzeMultimodal({ text = '', image = '', options = {} }) {

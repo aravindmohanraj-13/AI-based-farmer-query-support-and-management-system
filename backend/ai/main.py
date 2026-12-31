@@ -20,7 +20,7 @@ from brief_generator import brief_generator
 
 # Setup Gemini API key & model
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 if GEMINI_API_KEY:
   genai.configure(api_key=GEMINI_API_KEY)
 
@@ -124,7 +124,7 @@ def process_query():
       return jsonify({"success": False, "message": "Query text is required"}), 400
 
     # 1. Detect language if not provided
-    supported_langs = ["en", "ml", "ta", "te", "hi"]
+    supported_langs = ["en", "ml", "ta", "te", "hi", "kn", "tanglish"]
     detected_lang = client_lang if client_lang in supported_langs else translator.detect_language(query_text)
     
     # 2. Translate to English for NLP processing if not in English
@@ -243,6 +243,69 @@ def process_query():
     print(f"[ERROR] Error in process_query: {e}")
     return jsonify({"success": False, "message": str(e)}), 500
 
+
+@app.route("/api/image-quality", methods=["POST"])
+def check_image_quality():
+  """Lightweight Pillow + NumPy pre-check (no heavy ML weights; Render Free 512MB safe)."""
+  try:
+    import numpy as np
+    data = request.get_json() or {}
+    image_base64 = data.get("image", "")
+    if not image_base64 or not isinstance(image_base64, str):
+      return jsonify({"success": False, "quality": "Invalid", "warnings": ["No image data provided."]}), 400
+
+    if "," in image_base64:
+      image_base64 = image_base64.split(",", 1)[1]
+
+    if len(image_base64) > 6 * 1024 * 1024:
+      return jsonify({"success": False, "quality": "Invalid", "warnings": ["Image exceeds maximum allowed size."]}), 413
+
+    raw_bytes = base64.b64decode(image_base64, validate=True)
+    if len(raw_bytes) < 100:
+      return jsonify({"success": False, "quality": "Invalid", "warnings": ["Uploaded image is empty or corrupted."]}), 400
+    img = Image.open(io.BytesIO(raw_bytes))
+    if (img.format or "").upper() not in ("JPEG", "PNG", "WEBP"):
+      return jsonify({"success": False, "quality": "Invalid", "warnings": ["Unsupported image format. Please use JPEG, PNG, or WebP."]}), 400
+    img = img.convert("RGB")
+    width, height = img.size
+
+    # Downsample for fast edge/brightness inspection on Render Free CPU
+    thumb = img.copy()
+    thumb.thumbnail((320, 320))
+    gray = np.asarray(thumb.convert("L"), dtype=np.float32)
+
+    brightness = float(gray.mean())
+    gx = np.diff(gray, axis=1)
+    gy = np.diff(gray, axis=0)
+    sharpness = float((gx.var() + gy.var()) / 2.0)
+
+    warnings = []
+    quality = "Good"
+    if width < 240 or height < 240:
+      warnings.append("Image resolution is very low; please capture a closer photograph.")
+      quality = "Poor"
+    if brightness < 45:
+      warnings.append("Image appears too dark; try photographing in natural daylight.")
+      quality = "Dark" if quality == "Good" else quality
+    elif brightness > 230:
+      warnings.append("Image appears overexposed/too bright; reduce glare or shade.")
+      quality = "Poor" if quality == "Good" else quality
+    if sharpness < 60:
+      warnings.append("Image may be blurry; hold steady and tap to focus on the flower or leaf.")
+      quality = "Blurry" if quality == "Good" else quality
+
+    return jsonify({
+      "success": True,
+      "ok": len(warnings) == 0,
+      "quality": quality,
+      "width": int(width),
+      "height": int(height),
+      "brightness": round(brightness, 1),
+      "sharpness": round(sharpness, 1),
+      "warnings": warnings
+    })
+  except Exception:
+    return jsonify({"success": False, "quality": "Invalid", "warnings": ["Unable to read the uploaded image. Please upload a valid JPEG, PNG, or WebP photo."]}), 400
 
 @app.route("/api/analyze-plant", methods=["POST"])
 def analyze_plant():
