@@ -1,0 +1,150 @@
+-- =====================================================================
+-- AgriSaarthi Migration 003: Flower Farms, AI Reports & Recovery Plans
+-- Non-destructive, idempotent (CREATE TABLE IF NOT EXISTS).
+-- All farmer records strictly scoped by user_id.
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS farmer_flower_farms (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(50) NOT NULL,
+  farm_name VARCHAR(160) NOT NULL,
+  state_id VARCHAR(32) DEFAULT NULL,
+  district_id VARCHAR(64) DEFAULT NULL,
+  taluk_id VARCHAR(80) DEFAULT NULL,
+  village_id VARCHAR(96) DEFAULT NULL,
+  flower_crop_id VARCHAR(64) DEFAULT NULL,
+  variety_id VARCHAR(80) DEFAULT NULL,
+  area_value DECIMAL(12,4) NOT NULL,
+  area_unit VARCHAR(24) NOT NULL,
+  area_acres_normalized DECIMAL(12,4) NOT NULL,
+  soil_type VARCHAR(80) DEFAULT NULL,
+  soil_ph DECIMAL(3,1) DEFAULT NULL,
+  soil_test_json JSON DEFAULT NULL,
+  irrigation_type VARCHAR(64) DEFAULT NULL,
+  planting_date DATE DEFAULT NULL,
+  crop_age_days INT DEFAULT NULL,
+  notes TEXT DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_flower_farms_user (user_id),
+  INDEX idx_flower_farms_crop (flower_crop_id),
+  INDEX idx_flower_farms_location (state_id, district_id),
+  CONSTRAINT fk_flower_farms_state FOREIGN KEY (state_id) REFERENCES states(id) ON DELETE SET NULL,
+  CONSTRAINT fk_flower_farms_district FOREIGN KEY (district_id) REFERENCES districts(id) ON DELETE SET NULL,
+  CONSTRAINT fk_flower_farms_taluk FOREIGN KEY (taluk_id) REFERENCES taluks_mandals(id) ON DELETE SET NULL,
+  CONSTRAINT fk_flower_farms_village FOREIGN KEY (village_id) REFERENCES villages(id) ON DELETE SET NULL,
+  CONSTRAINT fk_flower_farms_crop FOREIGN KEY (flower_crop_id) REFERENCES flower_crops(id) ON DELETE SET NULL,
+  CONSTRAINT fk_flower_farms_variety FOREIGN KEY (variety_id) REFERENCES flower_varieties(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS plant_identification_history (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(50) NOT NULL,
+  farm_id VARCHAR(64) DEFAULT NULL,
+  photos_json JSON DEFAULT NULL,
+  provider_used VARCHAR(64) NOT NULL,
+  model_used VARCHAR(100) DEFAULT NULL,
+  species_name VARCHAR(180) DEFAULT NULL,
+  scientific_name VARCHAR(180) DEFAULT NULL,
+  matched_crop_id VARCHAR(64) DEFAULT NULL,
+  variety_guess VARCHAR(150) DEFAULT NULL,
+  species_confidence DECIMAL(5,2) DEFAULT NULL,
+  variety_confidence DECIMAL(5,2) DEFAULT NULL,
+  alternatives_json JSON DEFAULT NULL,
+  needs_more_photos TINYINT(1) NOT NULL DEFAULT 0,
+  follow_up_prompt TEXT DEFAULT NULL,
+  language VARCHAR(24) NOT NULL DEFAULT 'en',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_plant_id_user (user_id, created_at),
+  CONSTRAINT fk_plant_id_farm FOREIGN KEY (farm_id) REFERENCES farmer_flower_farms(id) ON DELETE SET NULL,
+  CONSTRAINT fk_plant_id_crop FOREIGN KEY (matched_crop_id) REFERENCES flower_crops(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS plant_health_reports (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(50) NOT NULL,
+  farm_id VARCHAR(64) DEFAULT NULL,
+  identification_id VARCHAR(64) DEFAULT NULL,
+  photos_json JSON DEFAULT NULL,
+  diagnosis_status VARCHAR(32) NOT NULL DEFAULT 'possible',
+  matched_disease_id VARCHAR(80) DEFAULT NULL,
+  observed_symptoms_json JSON DEFAULT NULL,
+  likely_causes_json JSON DEFAULT NULL,
+  severity VARCHAR(32) DEFAULT NULL,
+  immediate_actions_json JSON DEFAULT NULL,
+  preventive_actions_json JSON DEFAULT NULL,
+  treatment_options_json JSON DEFAULT NULL,
+  follow_up_questions_json JSON DEFAULT NULL,
+  farmer_answers_json JSON DEFAULT NULL,
+  monitoring_schedule_json JSON DEFAULT NULL,
+  expert_query_id VARCHAR(50) DEFAULT NULL,
+  language VARCHAR(24) NOT NULL DEFAULT 'en',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_health_reports_user (user_id, created_at),
+  CONSTRAINT fk_health_farm FOREIGN KEY (farm_id) REFERENCES farmer_flower_farms(id) ON DELETE SET NULL,
+  CONSTRAINT fk_health_ident FOREIGN KEY (identification_id) REFERENCES plant_identification_history(id) ON DELETE SET NULL,
+  CONSTRAINT fk_health_disease FOREIGN KEY (matched_disease_id) REFERENCES plant_disease_catalog(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS fertilizer_calculations (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(50) NOT NULL,
+  farm_id VARCHAR(64) DEFAULT NULL,
+  flower_crop_id VARCHAR(64) NOT NULL,
+  variety_id VARCHAR(80) DEFAULT NULL,
+  input_area_value DECIMAL(12,4) NOT NULL,
+  input_area_unit VARCHAR(24) NOT NULL,
+  normalized_acres DECIMAL(12,4) NOT NULL,
+  normalized_hectares DECIMAL(12,4) NOT NULL,
+  spacing_row_cm INT DEFAULT NULL,
+  spacing_plant_cm INT DEFAULT NULL,
+  crop_age_stage VARCHAR(120) DEFAULT NULL,
+  irrigation_type VARCHAR(64) DEFAULT NULL,
+  soil_test_provided TINYINT(1) NOT NULL DEFAULT 0,
+  result_json JSON NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_fert_calc_user (user_id, created_at),
+  CONSTRAINT fk_fert_calc_farm FOREIGN KEY (farm_id) REFERENCES farmer_flower_farms(id) ON DELETE SET NULL,
+  CONSTRAINT fk_fert_calc_crop FOREIGN KEY (flower_crop_id) REFERENCES flower_crops(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_fert_calc_variety FOREIGN KEY (variety_id) REFERENCES flower_varieties(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS recovery_plans (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(50) NOT NULL,
+  farm_id VARCHAR(64) DEFAULT NULL,
+  health_report_id VARCHAR(64) DEFAULT NULL,
+  flower_crop_id VARCHAR(64) DEFAULT NULL,
+  disease_name VARCHAR(180) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'active',
+  day1_actions_json JSON DEFAULT NULL,
+  day2_3_actions_json JSON DEFAULT NULL,
+  day4_7_actions_json JSON DEFAULT NULL,
+  day8_15_actions_json JSON DEFAULT NULL,
+  safety_interval_reminders_json JSON DEFAULT NULL,
+  expert_alert_flag TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_recovery_user (user_id, status),
+  CONSTRAINT fk_recovery_farm FOREIGN KEY (farm_id) REFERENCES farmer_flower_farms(id) ON DELETE SET NULL,
+  CONSTRAINT fk_recovery_report FOREIGN KEY (health_report_id) REFERENCES plant_health_reports(id) ON DELETE SET NULL,
+  CONSTRAINT fk_recovery_crop FOREIGN KEY (flower_crop_id) REFERENCES flower_crops(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS recovery_progress (
+  id VARCHAR(64) PRIMARY KEY,
+  recovery_plan_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(50) NOT NULL,
+  check_day INT NOT NULL,
+  entry_type VARCHAR(32) NOT NULL DEFAULT 'observation',
+  notes TEXT DEFAULT NULL,
+  treatment_applied TEXT DEFAULT NULL,
+  fertilizer_used_json JSON DEFAULT NULL,
+  photo_data_url LONGTEXT DEFAULT NULL,
+  symptom_trend VARCHAR(24) DEFAULT NULL,
+  ai_comparison_note TEXT DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_progress_plan (recovery_plan_id, check_day),
+  INDEX idx_progress_user (user_id),
+  CONSTRAINT fk_progress_plan FOREIGN KEY (recovery_plan_id) REFERENCES recovery_plans(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

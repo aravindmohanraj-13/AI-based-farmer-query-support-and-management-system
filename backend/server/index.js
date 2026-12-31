@@ -36,6 +36,8 @@ import schemeRoutes from './routes/schemeRoutes.js';
 import farmRecordRoutes from './routes/farmRecordRoutes.js';
 import feedbackRoutes from './routes/feedbackRoutes.js';
 import seedRoutes from './routes/seedRoutes.js';
+import locationRoutes from './routes/locationRoutes.js';
+import flowerRoutes from './routes/flowerRoutes.js';
 import { getEmergencyAlerts } from './controllers/adminController.js';
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './config/swagger.js';
@@ -138,6 +140,8 @@ app.use('/api/schemes', schemeRoutes);
 app.use('/api/farm-records', farmRecordRoutes);
 app.use('/api/feedbacks', feedbackRoutes);
 app.use('/api/seeds', seedRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/flowers', flowerRoutes);
 app.use('/api', multimodalRoutes);
 app.get('/api/emergency-alerts', getEmergencyAlerts);
 

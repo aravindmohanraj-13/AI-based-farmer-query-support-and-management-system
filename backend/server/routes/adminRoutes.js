@@ -10,6 +10,8 @@ import {
   uploadFile, getRoutingStats,
   broadcastEmergencyAlert, getEmergencyAlerts, deleteEmergencyAlert
 } from '../controllers/adminController.js';
+import { adminImportLgdLocations } from '../controllers/locationController.js';
+import { listAgriculturalSources } from '../controllers/flowerController.js';
 
 const router = express.Router();
 
@@ -62,5 +64,9 @@ router.delete('/emergency-alerts/:id', deleteEmergencyAlert);
 
 // File Upload endpoint
 router.post('/upload', upload.single('file'), uploadFile);
+
+// Flower Intelligence Admin endpoints (LGD boundary updates & source verification)
+router.get('/sources', listAgriculturalSources);
+router.post('/locations/import', adminImportLgdLocations);
 
 export default router;
