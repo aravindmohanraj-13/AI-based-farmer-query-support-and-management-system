@@ -5,7 +5,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { api } from '../services/api';
 import { API_BASE_URL } from '../config/apiConfig';
 import { 
-  Mic, MicOff, Image as ImageIcon, Send, Sparkles, CheckCircle2, 
+  Mic, MicOff, Camera, Image as ImageIcon, Send, Sparkles, CheckCircle2, 
   AlertTriangle, ArrowRight, Volume2, VolumeX, RefreshCw, X, ShieldAlert, 
   HelpCircle, Eye, Activity, Cpu, Leaf, UserCheck, Clock
 } from 'lucide-react';
@@ -513,15 +513,57 @@ export default function AskQuery() {
     }
   };
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setSelectedImage(file);
+  const compressImageToDataUrl = (file, maxDimension = 1280, quality = 0.82) => {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.onload = () => {
+        const img = new window.Image();
+        img.onerror = () => resolve(reader.result);
+        img.onload = () => {
+          try {
+            let { width, height } = img;
+            if (width > maxDimension || height > maxDimension) {
+              const ratio = Math.min(maxDimension / width, maxDimension / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(reader.result);
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch {
+            resolve(reader.result);
+          }
+        };
+        img.src = reader.result;
       };
       reader.readAsDataURL(file);
+    });
+  };
+
+  const handleImageChange = async (e) => {
+    const file = e.target.files?.[0];
+    // Reset input so re-selecting or retaking a photo triggers onChange reliably
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      setErrorMessage('Please select or capture a valid image file (JPEG, PNG, or WebP).');
+      return;
+    }
+    setErrorMessage('');
+    setSelectedImage(file);
+    try {
+      const compressedDataUrl = await compressImageToDataUrl(file);
+      setImagePreview(compressedDataUrl);
+    } catch {
+      setErrorMessage('Unable to process the selected image. Please try another photo.');
     }
   };
 
@@ -719,7 +761,7 @@ export default function AskQuery() {
       )}
 
       {/* Main Input Panel */}
-      <div className="bg-white rounded-2xl sm:rounded-3xl border border-gray-200 shadow-lg p-4 sm:p-6 md:p-8 flex flex-col gap-4 sm:gap-6 relative w-full min-w-0">
+      <div className="bg-white rounded-2xl sm:rounded-3xl border border-gray-200 shadow-lg p-4 sm:p-6 md:p-8 flex flex-col gap-4 sm:gap-6 relative w-full min-w-0 overflow-hidden">
         
         {/* Crop Selection & Voice Language Toolbar */}
         <div className="flex flex-col gap-3 border-b border-gray-100 pb-4">
@@ -756,18 +798,18 @@ export default function AskQuery() {
           </div>
 
           {/* Multilingual Voice Input & Audio Playback Controls */}
-          <div className="flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-green-50/60 border border-green-100">
-            <div className="flex items-center gap-2 flex-1 min-w-[180px]">
-              <Mic className="w-4 h-4 text-green-700 shrink-0" />
-              <label htmlFor="voice-lang-select" className="text-[11px] font-bold text-green-900 uppercase tracking-wider shrink-0">
-                Voice Language
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-2xl bg-green-50/60 border border-green-100 w-full min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 min-w-0 w-full">
+              <label htmlFor="voice-lang-select" className="text-[11px] font-bold text-green-900 uppercase tracking-wider shrink-0 flex items-center gap-1.5">
+                <Mic className="w-3.5 h-3.5 text-green-700 shrink-0" />
+                <span>Voice Language</span>
               </label>
               <select
                 id="voice-lang-select"
                 value={voiceLang}
                 onChange={e => setVoiceLang(e.target.value)}
                 disabled={isRecording || transcribing}
-                className="flex-1 px-2.5 py-1.5 rounded-xl border border-green-200 text-xs font-bold text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[38px]"
+                className="w-full min-w-0 flex-1 px-2.5 py-1.5 rounded-xl border border-green-200 text-xs font-bold text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[38px]"
               >
                 {VOICE_LANGUAGES.map(l => (
                   <option key={l.code} value={l.code}>{l.label}</option>
@@ -775,16 +817,16 @@ export default function AskQuery() {
               </select>
             </div>
 
-            <div className="flex items-center gap-2 flex-1 min-w-[170px]">
-              <Volume2 className="w-4 h-4 text-green-700 shrink-0" />
-              <label htmlFor="tts-voice-select" className="text-[11px] font-bold text-green-900 uppercase tracking-wider shrink-0">
-                Speaker Voice
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 min-w-0 w-full">
+              <label htmlFor="tts-voice-select" className="text-[11px] font-bold text-green-900 uppercase tracking-wider shrink-0 flex items-center gap-1.5">
+                <Volume2 className="w-3.5 h-3.5 text-green-700 shrink-0" />
+                <span>Speaker Voice</span>
               </label>
               <select
                 id="tts-voice-select"
                 value={ttsVoice}
                 onChange={e => setTtsVoice(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded-xl border border-green-200 text-xs font-bold text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[38px]"
+                className="w-full min-w-0 flex-1 px-2.5 py-1.5 rounded-xl border border-green-200 text-xs font-bold text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/20 min-h-[38px]"
               >
                 {TTS_VOICES.map(v => (
                   <option key={v.id} value={v.id}>{v.label}</option>
@@ -950,34 +992,19 @@ export default function AskQuery() {
           </div>
 
           {/* Mobile-Friendly Action Bar (never clips or squeezes buttons) */}
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full">
-            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full min-w-0">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
               {!isRecording ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={startRecording}
-                    disabled={submitting || transcribing}
-                    className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    title="Record Voice Query (Whisper AI Speech-to-Text)"
-                  >
-                    <Mic className="w-4 h-4 text-red-600 shrink-0" />
-                    <span className="truncate">{t('advisory.speakQuery')}</span>
-                  </button>
-
-                  {supportsBrowserSTT && (
-                    <button
-                      type="button"
-                      onClick={startBrowserSpeechRecognition}
-                      disabled={submitting || transcribing}
-                      className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                      title="Direct Browser Live Dictation (Free Fallback)"
-                    >
-                      <Mic className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                      <span className="truncate">Browser Mic</span>
-                    </button>
-                  )}
-                </>
+                <button
+                  type="button"
+                  onClick={startBrowserSpeechRecognition}
+                  disabled={submitting || transcribing}
+                  className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap min-[360px]:col-span-2 sm:col-span-1"
+                  title="Browser Voice Dictation"
+                >
+                  <Mic className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span className="truncate">{t('advisory.browserMic', 'Browser Mic')}</span>
+                </button>
               ) : (
                 <button
                   type="button"
@@ -989,7 +1016,20 @@ export default function AskQuery() {
                 </button>
               )}
 
-              <label className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap min-[360px]:col-span-2 sm:col-span-1">
+              <label className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap">
+                <Camera className="w-4 h-4 text-blue-700 shrink-0" />
+                <span className="truncate">{t('advisory.takePhoto', 'Take Photo')}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleImageChange}
+                  disabled={submitting || transcribing}
+                  className="hidden"
+                />
+              </label>
+
+              <label className="px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold text-xs bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap">
                 <ImageIcon className="w-4 h-4 text-green-700 shrink-0" />
                 <span className="truncate">{imagePreview ? t('common.edit', 'Change Photo') : t('advisory.uploadPhoto')}</span>
                 <input
