@@ -1652,17 +1652,18 @@ export const api = {
     }
   },
 
-  speechToText: async (audioBase64, language = 'en') => {
+  speechToText: async (audioBase64, language = 'auto', audioMimeType = 'audio/webm', token = null) => {
     try {
       const res = await fetch(`${API_BASE_URL}/speech-to-text`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audio: audioBase64, language })
+        headers: getHeaders(token),
+        body: JSON.stringify({ audio: audioBase64, audioMimeType, language })
       });
-      return await res.json();
+      const data = await res.json();
+      return { ...data, status: res.status };
     } catch (e) {
       console.error('speechToText error:', e);
-      return { success: false, message: e.message || 'Speech recognition failed.' };
+      return { success: false, reason: 'network_error', error: 'Unable to reach speech recognition service. Please try again.' };
     }
   },
 
@@ -1680,17 +1681,18 @@ export const api = {
     }
   },
 
-  textToSpeech: async (text, language = 'en') => {
+  textToSpeech: async (text, language = 'en', voice = 'alloy', token = null) => {
     try {
       const res = await fetch(`${API_BASE_URL}/text-to-speech`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, language })
+        headers: getHeaders(token),
+        body: JSON.stringify({ text, language, voice })
       });
-      return await res.json();
+      const data = await res.json();
+      return { ...data, status: res.status };
     } catch (e) {
       console.error('textToSpeech error:', e);
-      return { success: false, message: e.message || 'Text-to-speech failed.' };
+      return { success: false, reason: 'network_error', error: 'Unable to reach text-to-speech service.' };
     }
   },
 
