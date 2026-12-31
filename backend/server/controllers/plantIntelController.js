@@ -18,7 +18,22 @@ import { identifyPlant } from '../services/plantIntel/plantIdService.js';
 import { diagnosePlantHealth } from '../services/plantIntel/diseaseDiagnosisService.js';
 import { calculateFertilizerPlan } from '../services/plantIntel/fertilizerCalculatorService.js';
 
+let testMysqlPoolOverride = null;
+
+/**
+ * Strictly for automated unit/regression tests (blocked in production).
+ */
+export const setPlantIntelMysqlOverrideForTest = (mockPool) => {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Test DB override is forbidden in production.');
+  }
+  testMysqlPoolOverride = mockPool || null;
+};
+
+const getActivePool = () => testMysqlPoolOverride || getDb();
+
 const isMysqlConnected = () => {
+  if (testMysqlPoolOverride) return true;
   const s = getDbStatus();
   return s.connected && s.mode === 'mysql' && Boolean(getDb());
 };
@@ -29,10 +44,21 @@ const localCorrectionsStore = [];
 const localHealthStore = [];
 const localCalcStore = [];
 
-const sanitizeLimit = (raw, fallback = 25, max = 100) => {
-  const parsed = parseInt(raw, 10);
-  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
-  return Math.min(Math.floor(parsed), max);
+/**
+ * Strict integer validator for SQL LIMIT clauses (1..max).
+ * Rejects decimals, trailing non-digit characters, negatives, zero, and malformed values.
+ */
+export const sanitizeLimit = (raw, fallback = 25, max = 100) => {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  if (typeof raw === 'number') {
+    if (!Number.isInteger(raw) || raw < 1) return fallback;
+    return Math.min(raw, max);
+  }
+  const s = String(raw).trim();
+  if (!/^\d+$/.test(s)) return fallback;
+  const n = Number(s);
+  if (!Number.isSafeInteger(n) || n < 1) return fallback;
+  return Math.min(n, max);
 };
 
 const safeParse = (v) => {
@@ -170,8 +196,8 @@ export const listIdentifications = async (req, res) => {
     const limit = sanitizeLimit(req.query.limit, 25, 100);
 
     if (isMysqlConnected()) {
-      // Inline validated integer LIMIT (mysql2/promise execute() rejects bound LIMIT ? on Aiven MySQL 8)
-      const [rows] = await getDb().execute(
+      // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
+      const [rows] = await getActivePool().execute(
         `SELECT h.id, h.species_name, h.scientific_name, h.matched_crop_id, h.variety_guess,
                 h.species_confidence, h.variety_confidence, h.alternatives_json,
                 h.needs_more_photos, h.follow_up_prompt, h.provider_used, h.model_used,
@@ -490,8 +516,8 @@ export const listHealthReports = async (req, res) => {
     const userId = String(req.user?.id || '');
     const limit = sanitizeLimit(req.query.limit, 25, 100);
     if (isMysqlConnected()) {
-      // Inline validated integer LIMIT (mysql2/promise execute() rejects bound LIMIT ? on Aiven MySQL 8)
-      const [rows] = await getDb().execute(
+      // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
+      const [rows] = await getActivePool().execute(
         `SELECT r.id, r.diagnosis_status, r.matched_disease_id, r.severity,
                 r.observed_symptoms_json, r.immediate_actions_json, r.preventive_actions_json,
                 r.treatment_options_json, r.monitoring_schedule_json, r.photos_json,
@@ -681,8 +707,8 @@ export const listFertilizerHistory = async (req, res) => {
     const userId = String(req.user?.id || '');
     const limit = sanitizeLimit(req.query.limit, 25, 100);
     if (isMysqlConnected()) {
-      // Inline validated integer LIMIT (mysql2/promise execute() rejects bound LIMIT ? on Aiven MySQL 8)
-      const [rows] = await getDb().execute(
+      // Inline strictly validated integer LIMIT (mysql2/promise execute rejects bound LIMIT params on MySQL 8)
+      const [rows] = await getActivePool().execute(
         `SELECT * FROM fertilizer_calculations WHERE user_id = ? ORDER BY created_at DESC LIMIT ${limit}`,
         [userId]
       );
