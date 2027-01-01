@@ -6,7 +6,15 @@
  * or overwrite farmer data or already-imported official LGD numeric codes.
  */
 
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { readCsvFileText, parseCsvText, importLgdCsvRows } from '../scripts/importLgdLocations.js';
 import { SOUTH_INDIA_STATES, SOUTH_INDIA_DISTRICTS } from '../data/southIndiaLocations.js';
+
+const __fiFilename = fileURLToPath(import.meta.url);
+const __fiDirname = path.dirname(__fiFilename);
+const LGD_DATA_DIR = path.resolve(__fiDirname, '../../database/lgd');
 import {
   AGRICULTURAL_SOURCES,
   FLOWER_CROPS,
@@ -177,6 +185,37 @@ export async function seedFlowerIntelligence(pool) {
         trt.label_interval_note, trt.waiting_period_note, trt.safety_precautions, trt.source_id, trt.confidence_level
       ]
     );
+  }
+
+  // 7. Auto-seed authentic bundled official LGD Taluks/Mandals (1,896) idempotently when empty/incomplete
+  try {
+    const talukCsvPath = path.join(LGD_DATA_DIR, 'south_india_taluks_lgd.csv');
+    const [tCountRows] = await pool.execute('SELECT COUNT(*) AS cnt FROM taluks_mandals WHERE active_flag = 1');
+    const currentTaluks = Number(tCountRows[0]?.cnt || 0);
+    if (currentTaluks < 1800 && fs.existsSync(talukCsvPath)) {
+      const talukRows = parseCsvText(readCsvFileText(talukCsvPath), { type: 'taluks' });
+      const tRes = await importLgdCsvRows(talukRows, 'taluks', { dryRun: false, pool });
+      console.log(`🗺️ [LGD Seed] Taluks/Mandals synced: inserted=${tRes.inserted}, updated=${tRes.updated}, unresolved=${tRes.unresolvedParents}`);
+    }
+
+    // Seed official LGD villages (80,166) asynchronously once so server /health is never delayed
+    const vilGzPath = path.join(LGD_DATA_DIR, 'south_india_villages_lgd.csv.gz');
+    const [vCountRows] = await pool.execute('SELECT COUNT(*) AS cnt FROM villages WHERE active_flag = 1');
+    const currentVillages = Number(vCountRows[0]?.cnt || 0);
+    if (currentVillages < 75000 && fs.existsSync(vilGzPath) && process.env.AUTO_SEED_LGD_VILLAGES !== 'false') {
+      setImmediate(async () => {
+        try {
+          console.log('🗺️ [LGD Seed] Background import started for official South India villages (80,166)...');
+          const vilRows = parseCsvText(readCsvFileText(vilGzPath), { type: 'villages' });
+          const vRes = await importLgdCsvRows(vilRows, 'villages', { dryRun: false, pool });
+          console.log(`✅ [LGD Seed] Villages synced: inserted=${vRes.inserted}, updated=${vRes.updated}, unresolved=${vRes.unresolvedParents}`);
+        } catch (vErr) {
+          console.warn('⚠️ [LGD Seed] Background village import note:', vErr.message);
+        }
+      });
+    }
+  } catch (lgdErr) {
+    console.warn('⚠️ [LGD Seed] Taluk/village seed note:', lgdErr.message);
   }
 
   console.log(
